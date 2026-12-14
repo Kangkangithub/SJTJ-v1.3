@@ -2563,3 +2563,480 @@ button.rag-source-tag {
         width: min(92vw, 380px);
     }
 }
+
+
+.qa-page .qa-container {
+  background:
+    radial-gradient(460px 180px at 12% 108%, rgba(47, 118, 81, 0.18), transparent 68%),
+    radial-gradient(420px 170px at 92% 112%, rgba(37, 65, 74, 0.14), transparent 70%),
+    radial-gradient(320px 120px at 55% 120%, rgba(199, 228, 229, 0.32), transparent 72%),
+    var(--surface);
+}
+
+.qa-page .qa-container {
+  position: relative;
+}
+
+
+
+/* ==================== StyleKit Liquid Glass · QA 输入区 ==================== */
+.qa-page .qa-liquid-composer {
+  --qa-glass-tint: rgba(255, 255, 255, 0.30);
+  --qa-glass-border: rgba(255, 255, 255, 0.55);
+  --qa-glass-focus: #557b79;
+  --qa-glass-shadow: 0 8px 22px rgba(8, 24, 50, 0.12);
+  --qa-motion: 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--qa-glass-border);
+  border-radius: 28px;
+  background: var(--qa-glass-tint);
+  box-shadow:
+    var(--qa-glass-shadow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  isolation: isolate;
+  overflow: visible;
+  z-index: 1;
+  transition:
+    box-shadow var(--qa-motion),
+    border-color var(--qa-motion),
+    background-color var(--qa-motion);
+}
+/* 液态玻璃生效时移除父层 blur / isolation，避免阻断 .lg-inner 的 SVG 折射采样 */
+.qa-page .qa-liquid-composer[data-lg-applied="1"] {
+  isolation: auto;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.qa-page .qa-liquid-composer::before {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 0;
+  height: 1px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), transparent);
+}
+
+.qa-page .qa-glass-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 真实背景折射层：backdrop-filter 捕获背景，SVG filter 仅弯折边缘，中心保持清晰 */
+.qa-page .qa-glass-refract {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: transparent;
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+  filter: url(#qa-liquid-glass);
+  -webkit-filter: url(#qa-liquid-glass);
+}
+
+.qa-page .qa-glass-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(240px circle at var(--qa-mx, 30%) var(--qa-my, 20%), rgba(255, 255, 255, 0.46), transparent 64%);
+  opacity: 0.34;
+  transition: opacity var(--qa-motion);
+}
+
+.qa-page .qa-liquid-composer:focus-within {
+  border-color: rgba(85, 123, 121, 0.65);
+  box-shadow:
+    var(--qa-glass-shadow),
+    0 0 0 2px rgba(85, 123, 121, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.58);
+}
+
+.qa-page .qa-liquid-composer:focus-within .qa-glass-sheen {
+  opacity: 0.58;
+}
+
+.qa-page .qa-input-row {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.qa-page .qa-plus-wrap {
+  position: relative;
+  flex: none;
+}
+
+.qa-page .qa-liquid-composer .qa-plus-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--primary-dark, #1f4d36);
+  font-size: 16px;
+  cursor: pointer;
+  box-shadow:
+    0 4px 16px rgba(8, 24, 50, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  transition:
+    transform var(--qa-motion),
+    background-color var(--qa-motion),
+    border-color var(--qa-motion),
+    box-shadow var(--qa-motion);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.qa-page .qa-liquid-composer .qa-plus-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.60);
+  box-shadow:
+    0 8px 22px rgba(8, 24, 50, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.56);
+}
+
+.qa-page .qa-liquid-composer .qa-plus-btn:active {
+  transform: scale(0.985) translateY(1px);
+  transition-duration: 110ms;
+}
+
+.qa-page .qa-liquid-composer .qa-plus-btn[aria-expanded="true"] {
+  background: rgba(85, 123, 121, 0.16);
+  border-color: rgba(85, 123, 121, 0.35);
+}
+
+.qa-page .qa-attach-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 80;
+  min-width: 160px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.60);
+  border-radius: 20px;
+  background: rgba(239, 245, 242, 0.92);
+  box-shadow: 0 12px 32px rgba(8, 24, 50, 0.16);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+}
+
+.qa-page .qa-attach-menu[hidden] { display: none; }
+
+.qa-page .qa-liquid-composer .qa-attach-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #202929;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color var(--qa-motion), color var(--qa-motion);
+}
+
+.qa-page .qa-liquid-composer .qa-attach-item:hover {
+  background: rgba(85, 123, 121, 0.10);
+  color: #25414a;
+}
+
+.qa-page .qa-liquid-composer .qa-attach-item i {
+  width: 16px;
+  text-align: center;
+  color: var(--primary, #2f7651);
+}
+
+.qa-page .qa-liquid-composer textarea,
+.qa-page .qa-liquid-composer #qaTextarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  padding: 10px 4px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #202929;
+  box-shadow: none;
+  resize: none;
+  line-height: 1.5;
+  font-size: 15px;
+}
+
+.qa-page .qa-liquid-composer #qaTextarea::placeholder {
+  color: #6b7a72;
+}
+
+.qa-page .qa-liquid-composer #qaTextarea:focus {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.qa-page .qa-liquid-composer #qaSendBtn {
+  flex: none;
+  min-width: 76px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 18px;
+  margin: 0;
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  border-radius: 999px;
+  background: rgba(47, 118, 81, 0.86);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow:
+    0 4px 16px rgba(8, 24, 50, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  transition:
+    transform var(--qa-motion),
+    background-color var(--qa-motion),
+    border-color var(--qa-motion),
+    box-shadow var(--qa-motion);
+}
+
+.qa-page .qa-liquid-composer #qaSendBtn:hover {
+  background: rgba(47, 118, 81, 0.95);
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 8px 22px rgba(8, 24, 50, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.qa-page .qa-liquid-composer #qaSendBtn:active {
+  transform: scale(0.985) translateY(1px);
+  transition-duration: 110ms;
+}
+
+.qa-page .qa-liquid-composer #qaSendBtn:disabled {
+  background: rgba(98, 112, 105, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #627069;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+}
+
+/* 附件预览：着色玻璃，不额外制造第二层圆形 */
+.qa-page .qa-attachment-tray {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qa-page .qa-attachment-tray[hidden] { display: none; }
+
+.qa-page .qa-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  padding: 5px 8px 5px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.52);
+  box-shadow:
+    0 2px 8px rgba(8, 24, 50, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52);
+}
+
+.qa-page .qa-attach-thumb {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: #ffffff;
+}
+
+.qa-page .qa-attach-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qa-page .qa-attach-name {
+  max-width: 112px;
+  font-size: 12px;
+  color: #202929;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qa-page .qa-attach-status {
+  font-size: 11px;
+  color: #627069;
+}
+
+.qa-page .qa-attach-chip.is-uploading .qa-attach-status { color: var(--primary, #2f7651); }
+.qa-page .qa-attach-chip.is-error .qa-attach-status { color: #b3261e; }
+
+.qa-page .qa-liquid-composer .qa-attach-remove {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #627069;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color var(--qa-motion), color var(--qa-motion);
+}
+
+.qa-page .qa-liquid-composer .qa-attach-remove:hover {
+  background: rgba(179, 38, 30, 0.08);
+  color: #b3261e;
+}
+
+.qa-page .qa-attachment-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: #627069;
+}
+
+/* 用户消息里的上传缩略图 / 历史摘要 */
+.qa-page .qa-user-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.qa-page .qa-user-attachment-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: #ffffff;
+  cursor: zoom-in;
+  box-shadow: 0 2px 8px rgba(8, 24, 50, 0.08);
+}
+
+.qa-page .qa-user-upload-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
+  background: rgba(239, 245, 242, 0.72);
+  color: #25414a;
+  font-size: 12px;
+}
+
+.qa-page .qa-user-text {
+  display: block;
+  white-space: pre-wrap;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .qa-page .qa-liquid-composer {
+    background: rgba(239, 245, 242, 0.94);
+  }
+  .qa-page .qa-liquid-composer .qa-plus-btn {
+    background: rgba(255, 255, 255, 0.82);
+  }
+}
+
+@media (max-width: 720px) {
+  .qa-page .qa-liquid-composer {
+    padding: 8px 10px;
+    border-radius: 24px;
+    backdrop-filter: blur(10px) saturate(140%);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+  }
+  .qa-page .qa-glass-refract {
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+    backdrop-filter: blur(10px) saturate(140%);
+  }
+  .qa-page .qa-input-row { gap: 8px; }
+  .qa-page .qa-liquid-composer .qa-plus-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .qa-page .qa-liquid-composer textarea,
+  .qa-page .qa-liquid-composer #qaTextarea {
+    height: 44px;
+    min-height: 44px;
+    padding: 9px 3px;
+    font-size: 14px;
+  }
+  .qa-page .qa-liquid-composer #qaSendBtn {
+    min-width: 64px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .qa-page .qa-attach-menu { min-width: 152px; }
+  .qa-page .qa-attach-name { max-width: 88px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qa-page .qa-liquid-composer,
+  .qa-page .qa-liquid-composer * {
+    transition: none !important;
+  }
+  .qa-page .qa-glass-sheen { display: none; }
+}

@@ -62,6 +62,7 @@
   const imageCache = new Map();
   let searchTimer = null;
   let requestVersion = 0;
+  let heroCarouselTimer = null;
 
   init();
 
@@ -369,6 +370,28 @@
               <img class="hero-carousel-slide" src="assets/hero-herbs-2.jpg" alt="中药材展示图二">
               <img class="hero-carousel-slide" src="assets/hero-herbs-1.jpg" alt="中药材展示图一">
             </div>
+            <svg class="hero-glass-defs" width="0" height="0" aria-hidden="true" focusable="false">
+              <defs>
+                <filter id="hero-glass-refraction" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+                  <feImage id="hero-glass-map" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="MAP"/>
+                  <feDisplacementMap in="SourceGraphic" in2="MAP" scale="24" xChannelSelector="R" yChannelSelector="B" result="DISPLACED"/>
+                  <feComposite in="DISPLACED" in2="MAP" operator="in" result="EDGE"/>
+                  <feComponentTransfer in="MAP" result="INVERTED">
+                    <feFuncA type="table" tableValues="1 0"/>
+                  </feComponentTransfer>
+                  <feComposite in="SourceGraphic" in2="INVERTED" operator="in" result="CENTER"/>
+                  <feComposite in="EDGE" in2="CENTER" operator="over"/>
+                </filter>
+              </defs>
+            </svg>
+            <button class="hero-carousel-arrow hero-carousel-prev" type="button" aria-label="上一张图片" title="上一张图片">
+              <span class="hero-carousel-arrow-warp" aria-hidden="true"></span>
+              <svg class="hero-carousel-arrow-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg>
+            </button>
+            <button class="hero-carousel-arrow hero-carousel-next" type="button" aria-label="下一张图片" title="下一张图片">
+              <span class="hero-carousel-arrow-warp" aria-hidden="true"></span>
+              <svg class="hero-carousel-arrow-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg>
+            </button>
             <div class="hero-carousel-dots" aria-hidden="true"><span></span><span></span><span></span></div>
           </div>
         </div>
@@ -814,8 +837,186 @@
     });
   }
 
+  function buildHeroGlassMap() {
+    var size = 64;
+    var canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+    var img = ctx.createImageData(size, size);
+    var data = img.data;
+    for (var y = 0; y < size; y++) {
+      for (var x = 0; x < size; x++) {
+        var nx = ((x + 0.5) / size) * 2 - 1;
+        var ny = ((y + 0.5) / size) * 2 - 1;
+        var r = Math.sqrt(nx * nx + ny * ny);
+        var t = 0;
+        if (r > 0.45) t = Math.min(1, (r - 0.45) / 0.55);
+        t = t * t * (3 - 2 * t);
+        var dx = r > 0.001 ? (nx / r) * t : 0;
+        var dy = r > 0.001 ? (ny / r) * t : 0;
+        var p = (y * size + x) * 4;
+        data[p] = Math.round(128 + dx * 120);
+        data[p + 1] = 128;
+        data[p + 2] = Math.round(128 + dy * 120);
+        data[p + 3] = Math.round(t * 255);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+
+  function initHeroCarousel() {
+    if (heroCarouselTimer) {
+      clearInterval(heroCarouselTimer);
+      heroCarouselTimer = null;
+    }
+    const root = document.querySelector('.hero-carousel');
+    if (!root) return;
+    const mapEl = document.getElementById('hero-glass-map');
+    if (mapEl && !mapEl.getAttribute('href')) {
+      try {
+        const mapUrl = buildHeroGlassMap();
+        if (mapUrl) {
+          mapEl.setAttribute('href', mapUrl);
+          mapEl.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', mapUrl);
+        }
+      } catch (e) {}
+    }
+    const track = root.querySelector('.hero-carousel-track');
+    const slides = Array.from(root.querySelectorAll('.hero-carousel-slide'));
+    const dots = Array.from(root.querySelectorAll('.hero-carousel-dots span'));
+    const prevBtn = root.querySelector('.hero-carousel-prev');
+    const nextBtn = root.querySelector('.hero-carousel-next');
+    if (!track || slides.length < 2 || !prevBtn || !nextBtn) return;
+
+    const logicalCount = Math.max(1, slides.length - 1);
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let current = 0;
+    let animating = false;
+    let hovered = false;
+    let focused = false;
+    let finishTimer = null;
+
+    root.classList.add('is-enhanced');
+    track.style.transition = 'none';
+    track.style.transform = 'translateX(0%)';
+    void track.offsetWidth;
+    track.style.transition = '';
+
+    function applyTransform(index, animate) {
+      track.style.transition = animate ? '' : 'none';
+      track.style.transform = 'translateX(' + (-index * (100 / slides.length)) + '%)';
+      if (!animate) {
+        void track.offsetWidth;
+        track.style.transition = '';
+      }
+    }
+
+    function updateDots() {
+      const active = current >= logicalCount ? 0 : current;
+      dots.forEach(function(dot, index) {
+        dot.classList.toggle('is-active', index === active);
+      });
+      root.setAttribute('data-index', String(active));
+    }
+
+    function clearAuto() {
+      if (heroCarouselTimer) {
+        clearInterval(heroCarouselTimer);
+        heroCarouselTimer = null;
+      }
+    }
+
+    function startAuto() {
+      clearAuto();
+      if (prefersReduced || hovered || focused || document.hidden) return;
+      heroCarouselTimer = setInterval(function() {
+        if (!hovered && !focused && !document.hidden) goNext();
+      }, 5000);
+    }
+
+    function finishAnimation() {
+      if (finishTimer) {
+        clearTimeout(finishTimer);
+        finishTimer = null;
+      }
+      if (current >= logicalCount) {
+        track.style.transition = 'none';
+        current = 0;
+        track.style.transform = 'translateX(0%)';
+        void track.offsetWidth;
+        track.style.transition = '';
+      }
+      updateDots();
+      animating = false;
+    }
+
+    function scheduleFinish() {
+      if (finishTimer) clearTimeout(finishTimer);
+      finishTimer = setTimeout(finishAnimation, prefersReduced ? 30 : 580);
+    }
+
+    function goNext() {
+      if (animating) return;
+      animating = true;
+      startAuto();
+      if (current >= logicalCount - 1) {
+        current = logicalCount;
+        applyTransform(current, true);
+      } else {
+        current += 1;
+        applyTransform(current, true);
+      }
+      updateDots();
+      scheduleFinish();
+    }
+
+    function goPrev() {
+      if (animating) return;
+      animating = true;
+      startAuto();
+      if (current <= 0) {
+        track.style.transition = 'none';
+        track.style.transform = 'translateX(' + (-logicalCount * (100 / slides.length)) + '%)';
+        void track.offsetWidth;
+        track.style.transition = '';
+        current = logicalCount - 1;
+        applyTransform(current, true);
+      } else {
+        current -= 1;
+        applyTransform(current, true);
+      }
+      updateDots();
+      scheduleFinish();
+    }
+
+    prevBtn.addEventListener('click', goPrev);
+    nextBtn.addEventListener('click', goNext);
+
+    root.addEventListener('mouseenter', function() { hovered = true; clearAuto(); });
+    root.addEventListener('mouseleave', function() { hovered = false; startAuto(); });
+    root.addEventListener('focusin', function(event) {
+      var target = event.target;
+      if (target && target.matches && target.matches(':focus-visible')) {
+        focused = true;
+        clearAuto();
+      }
+    });
+    root.addEventListener('focusout', function(event) {
+      if (root.contains(event.relatedTarget)) return;
+      focused = false;
+      startAuto();
+    });
+
+    updateDots();
+    startAuto();
+  }
+
   function bindEvents() {
     bindNavToggle();
+    if (state.page === 'home') initHeroCarousel();
     if (state.page === 'search') bindSearch();
     if (state.page === 'graph') bindGraph();
     if (state.page === 'qa') bindQA();

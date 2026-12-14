@@ -9,7 +9,8 @@
     <link rel="stylesheet" href="css/vendor/atom-one-dark.min.css">
     <link rel="stylesheet" href="css/common.css">
     <link rel="stylesheet" href="css/herb-app.css">
-    <link rel="stylesheet" href="css/qa.css?v=20260817agent6">
+    <link rel="stylesheet" href="css/vendor/liquid-glass.css?v=1.2.0">
+    <link rel="stylesheet" href="css/qa.css?v=20261214stylekit14">
 </head>
 <body class="qa-page">
     <div class="page-shell">
@@ -110,10 +111,21 @@
                         </div>
                     </div>
                 </div>
-
-                <div class="input-area">
-                    <textarea placeholder="输入中医药问题，例如：人参有什么功效？" id="qaTextarea" aria-label="输入中医药问题"></textarea>
-                    <button id="qaSendBtn" type="button">发送</button>
+                <div class="input-area qa-liquid-composer" id="qaComposer">
+                    <div class="qa-attachment-tray" id="qaAttachmentTray" aria-live="polite" hidden></div>
+                    <div class="qa-input-row">
+                        <div class="qa-plus-wrap">
+                            <button id="qaAttachBtn" class="qa-plus-btn" type="button" aria-label="添加图片" aria-haspopup="menu" aria-expanded="false" title="添加图片"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+                            <div id="qaAttachMenu" class="qa-attach-menu" role="menu" hidden>
+                                <button type="button" class="qa-attach-item" id="qaChooseImageBtn" role="menuitem"><i class="fa-solid fa-image" aria-hidden="true"></i><span>上传图片</span></button>
+                                <button type="button" class="qa-attach-item" id="qaCameraBtn" role="menuitem"><i class="fa-solid fa-camera" aria-hidden="true"></i><span>拍照</span></button>
+                            </div>
+                            <input type="file" id="qaFileInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+                            <input type="file" id="qaCameraInput" accept="image/*" capture="environment" hidden>
+                        </div>
+                        <textarea placeholder="输入中医药问题，例如：人参有什么功效？" id="qaTextarea" aria-label="输入中医药问题"></textarea>
+                        <button id="qaSendBtn" type="button">发送</button>
+                    </div>
                 </div>
             </div>
             </div>
@@ -141,6 +153,7 @@
     <script src="js/vendor/d3.v7.min.js" defer></script>
     <script src="js/auth.js" defer></script>
     <script src="js/common.js" defer></script>
-    <script src="js/qa.js?v=20260817agent7" defer></script>
+    <script src="js/vendor/liquid-glass.umd.min.js?v=1.2.0" defer></script>
+    <script src="js/qa.js?v=20261214stylekit14" defer></script>
 </body>
 </html>

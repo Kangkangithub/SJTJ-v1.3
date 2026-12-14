@@ -13,16 +13,90 @@
  * @security 所有 Cypher 查询使用参数化，API Key 仅在后端
  */
 const express = require("express");
+const multer = require("multer");
+const rateLimit = require("express-rate-limit");
 const router = express.Router();
 const ragServiceV2 = require("../services/ragServiceV2");
 const agentService = require("../services/agentService");
 const embeddingService = require("../services/embeddingService");
+const attachmentStore = require("../services/attachmentStore");
 const neo4jManager = require("../config/neo4j-simple");
 const path = require("path");
 const fs = require("fs");
 
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || "";
 const DEEPSEEK_API_URL = "https://api.deepseek.com/v1/chat/completions";
+
+// =============================================
+// QA 图片附件上传（仅内存，不保存原图）
+// =============================================
+const MAX_ATTACHMENT_FILE_SIZE = Number(process.env.QA_ATTACHMENT_MAX_SIZE || 10 * 1024 * 1024);
+const MAX_ATTACHMENTS_PER_REQUEST = Number(process.env.QA_MAX_ATTACHMENTS || 3);
+const ALLOWED_ATTACHMENT_MIME = /^image\/(jpeg|png|webp|gif)$/i;
+
+const attachmentUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_ATTACHMENT_FILE_SIZE, files: 1 },
+  fileFilter(req, file, cb) {
+    if (ALLOWED_ATTACHMENT_MIME.test(file.mimetype || "")) return cb(null, true);
+    const error = new Error("仅支持 JPG / PNG / WebP / GIF 图片");
+    error.status = 400;
+    error.code = "INVALID_IMAGE_TYPE";
+    cb(error);
+  }
+});
+
+function uploadAttachmentFile(req, res, next) {
+  attachmentUpload.single("file")(req, res, (error) => {
+    if (!error) return next();
+    if (error.code === "LIMIT_FILE_SIZE") {
+      const maxMb = Math.round(MAX_ATTACHMENT_FILE_SIZE / 1024 / 1024);
+      return res.status(413).json({ success: false, code: "ATTACHMENT_TOO_LARGE", message: "图片不能超过 " + maxMb + "MB" });
+    }
+    return res.status(error.status || 400).json({ success: false, code: error.code || "ATTACHMENT_UPLOAD_FAILED", message: error.message || "图片上传失败" });
+  });
+}
+
+const attachmentUploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.QA_UPLOAD_RATE_MAX || 20),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "上传太频繁，请稍后再试" }
+});
+
+const imageAgentLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.QA_IMAGE_AGENT_RATE_MAX || 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => !(req.body && Array.isArray(req.body.attachments) && req.body.attachments.length),
+  message: { success: false, message: "图片问答太频繁，请稍后再试" }
+});
+
+router.post("/attachments", attachmentUploadLimiter, uploadAttachmentFile, (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "请选择需要上传的图片" });
+    }
+    const owner = attachmentStore.getOwnerKey(req);
+    const meta = attachmentStore.addAttachment(owner, req.file);
+    return res.json({ success: true, data: meta });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, code: error.code || "ATTACHMENT_FAILED", message: error.message || "图片上传失败" });
+  }
+});
+
+router.delete("/attachments/:id", (req, res) => {
+  try {
+    const owner = attachmentStore.getOwnerKey(req);
+    attachmentStore.removeAttachment(owner, req.params.id);
+    return res.json({ success: true });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: "删除附件失败" });
+  }
+});
+
 
 // =============================================
 // 加载配伍规则
@@ -178,25 +252,47 @@ router.post("/rag", async (req, res) => {
 // =============================================
 // POST /agent — 多 Agent 编排问答（Tool Calling + 思维链）
 // =============================================
-router.post("/agent", async (req, res) => {
+router.post("/agent", imageAgentLimiter, async (req, res) => {
+  let resolvedAttachments = [];
   try {
-    const { question } = req.body;
-    if (!question || typeof question !== "string" || question.trim().length === 0) {
+    const body = req.body || {};
+    const owner = attachmentStore.getOwnerKey(req);
+    const rawAttachments = Array.isArray(body.attachments) ? body.attachments : [];
+    const ids = [];
+    rawAttachments.forEach((item) => {
+      const id = typeof item === "string" ? item : (item && item.id);
+      if (id) ids.push(String(id));
+    });
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length > MAX_ATTACHMENTS_PER_REQUEST) {
+      return res.status(400).json({ success: false, message: "一次最多上传 " + MAX_ATTACHMENTS_PER_REQUEST + " 张图片" });
+    }
+    if (uniqueIds.length > 0) {
+      const resolved = attachmentStore.getAttachments(owner, uniqueIds);
+      if (!resolved) {
+        return res.status(410).json({ success: false, code: "ATTACHMENT_EXPIRED", message: "图片已过期或不存在，请重新上传" });
+      }
+      resolvedAttachments = resolved;
+    }
+
+    const rawQuestion = typeof body.question === "string" ? body.question.trim() : "";
+    const question = rawQuestion || (resolvedAttachments.length ? "这个药材是什么？" : "");
+    if (!question) {
       return res.status(400).json({ success: false, message: "请提供问题内容" });
     }
     if (question.length > 2000) {
       return res.status(400).json({ success: false, message: "问题过长，请控制在2000字符以内" });
     }
 
-    console.log("[AI-Engine] Agent 问答:", question.substring(0, 50) + "...");
+    console.log("[AI-Engine] Agent 问答:", question.substring(0, 50) + "...", resolvedAttachments.length ? "(图片 " + resolvedAttachments.length + " 张)" : "");
 
-    const result = await agentService.answerWithAgent(question.trim());
+    const result = await agentService.answerWithAgent(question, { attachments: resolvedAttachments });
 
     if (result.answer) {
       return res.json({
         success: true,
         data: {
-          question: question.trim(),
+          question: question,
           answer: result.answer,
           mode: result.mode,
           steps: result.steps,
@@ -209,11 +305,11 @@ router.post("/agent", async (req, res) => {
 
     // Agent 未得到答案，回退到固定管线
     console.log("[AI-Engine] Agent 未得到答案，回退到固定管线");
-    const fallback = await ragServiceV2.answer(question.trim());
+    const fallback = await ragServiceV2.answer(question);
     return res.json({
       success: true,
       data: {
-        question: question.trim(),
+        question: question,
         answer: fallback.answer,
         mode: "agent-fallback",
         steps: result.steps,
@@ -226,6 +322,10 @@ router.post("/agent", async (req, res) => {
   } catch (error) {
     console.error("[AI-Engine] Agent 错误:", error);
     res.status(500).json({ success: false, message: "问答服务暂时不可用: " + error.message });
+  } finally {
+    if (resolvedAttachments.length) {
+      attachmentStore.removeMany(resolvedAttachments.map((item) => item.id));
+    }
   }
 });
 

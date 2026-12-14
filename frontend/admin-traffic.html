@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>访问统计 - 神农AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="css/admin-traffic.css">
+  <link rel="stylesheet" href="css/vendor/liquid-glass.css?v=1.2.0">
+  <link rel="stylesheet" href="css/admin-traffic.css?v=20261214stylekit7">
 </head>
 <body class="traffic-page">
   <div class="bg-field" aria-hidden="true">
@@ -15,21 +16,23 @@
   </div>
 
   <header class="topbar">
-    <a class="brand" href="index.html">
-      <span class="brand-dot"></span>
-      <span class="brand-text">神农AI</span>
-      <span class="brand-sub">访问统计</span>
-    </a>
-    <div class="top-actions">
-      <div class="range-tabs" role="tablist" aria-label="时间范围">
-        <button type="button" data-range="1h">1 小时</button>
-        <button type="button" data-range="24h" class="active">24 小时</button>
-        <button type="button" data-range="7d">7 天</button>
-        <button type="button" data-range="30d">30 天</button>
+    <div class="topbar-glass" id="topbarGlass">
+      <a class="brand" href="index.html">
+        <span class="brand-dot"></span>
+        <span class="brand-text">神农AI</span>
+        <span class="brand-sub">访问统计</span>
+      </a>
+      <div class="top-actions">
+        <div class="range-tabs" role="tablist" aria-label="时间范围">
+          <button type="button" data-range="1h">1 小时</button>
+          <button type="button" data-range="24h" class="active">24 小时</button>
+          <button type="button" data-range="7d">7 天</button>
+          <button type="button" data-range="30d">30 天</button>
+        </div>
+        <button type="button" class="icon-btn" id="refreshBtn" title="刷新数据" aria-label="刷新数据">↻</button>
+        <button type="button" class="icon-btn" id="themeBtn" title="切换深浅色" aria-label="切换深浅色">◐</button>
+        <a class="icon-btn" href="admin.html" title="返回管理后台" aria-label="返回管理后台">←</a>
       </div>
-      <button type="button" class="icon-btn" id="refreshBtn" title="刷新数据" aria-label="刷新数据">↻</button>
-      <button type="button" class="icon-btn" id="themeBtn" title="切换深浅色" aria-label="切换深浅色">◐</button>
-      <a class="icon-btn" href="admin.html" title="返回管理后台" aria-label="返回管理后台">←</a>
     </div>
   </header>
 
@@ -91,6 +94,7 @@
   </div>
 
   <script src="js/vendor/echarts.min.js"></script>
-  <script src="js/admin-traffic.js"></script>
+  <script src="js/vendor/liquid-glass.umd.min.js?v=1.2.0" defer></script>
+  <script src="js/admin-traffic.js?v=20261214stylekit7" defer></script>
 </body>
 </html>

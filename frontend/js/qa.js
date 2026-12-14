@@ -387,15 +387,33 @@ function buildAnswerHtml(result) {
   return html;
 }
 
-function appendMsg(role, content, time) {
+function appendMsg(role, content, time, meta) {
   var w = cw();
   if (!w) return null;
   var div = document.createElement("div");
   var isUser = role === "user";
   div.className = "message " + (isUser ? "user-message" : "ai-message");
   var icon = buildMessageAvatar(isUser ? "user" : "ai");
+  var bodyHtml = content;
+  if (isUser) {
+    var parts = "";
+    var attachments = meta && Array.isArray(meta.attachments) ? meta.attachments : [];
+    if (attachments.length) {
+      parts += '<div class="qa-user-attachments">';
+      attachments.forEach(function(a) {
+        parts += '<img class="qa-user-attachment-thumb" src="' + escA(a.previewUrl) + '" alt="' + esc(a.name || "上传图片") + '" onclick="openMediaLightbox(this.src)">';
+      });
+      parts += '</div>';
+    } else if (meta && Number(meta.uploadCount) > 0) {
+      parts += '<div class="qa-user-upload-summary"><i class="fa-solid fa-image" aria-hidden="true"></i> 已上传 ' + Number(meta.uploadCount) + ' 张图片（仅本次会话缓存）</div>';
+    }
+    parts += '<span class="qa-user-text">' + esc(content) + '</span>';
+    bodyHtml = parts;
+    if (meta && Number(meta.uploadCount) > 0) div.setAttribute("data-upload-count", String(Number(meta.uploadCount)));
+    if (meta && Array.isArray(meta.uploadKeys) && meta.uploadKeys.length) div.setAttribute("data-upload-keys", meta.uploadKeys.join(","));
+  }
   div.innerHTML = '<div class="message-avatar">' + icon + '</div><div class="message-body"><div class="message-content">' +
-    (isUser ? esc(content) : content) + '</div><div class="message-time">' + nowTime(time) + '</div></div>';
+    bodyHtml + '</div><div class="message-time">' + nowTime(time) + '</div></div>';
   w.appendChild(div);
   w.scrollTop = w.scrollHeight;
   return div;
@@ -440,11 +458,19 @@ function saveTempHistory() {
       var content = el.querySelector(".message-content");
       var time = el.querySelector(".message-time");
       if (!content || content.querySelector(".rag-interrupted") || el.classList.contains("conversation-notice")) return;
-      msgs.push({
-        role: el.classList.contains("user-message") ? "user" : "assistant",
-        html: content.innerHTML,
-        time: time ? time.textContent : ""
-      });
+      var role = el.classList.contains("user-message") ? "user" : "assistant";
+      if (role === "user") {
+        var userTextEl = content.querySelector(".qa-user-text");
+        msgs.push({
+          role: "user",
+          text: userTextEl ? userTextEl.textContent : content.textContent,
+          uploadCount: Number(el.getAttribute("data-upload-count") || 0),
+          uploadKeys: (el.getAttribute("data-upload-keys") || "").split(",").filter(Boolean),
+          time: time ? time.textContent : ""
+        });
+      } else {
+        msgs.push({ role: "assistant", html: content.innerHTML, time: time ? time.textContent : "" });
+      }
     });
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(msgs));
   } catch (e) {}
@@ -498,11 +524,19 @@ function loadTempHistory() {
     if (!w) return false;
     w.innerHTML = "";
     msgs.forEach(function(m){
-      appendMsg(m.role === "user" ? "user" : "ai", m.html || "", m.time);
-      var last = w.lastElementChild;
-      if (last && m.role === "user") {
-        var mc = last.querySelector(".message-content");
-        if (mc) mc.innerHTML = esc(mc.textContent || "");
+      if (m.role === "user") {
+        var text = typeof m.text === "string" ? m.text : (function() {
+          var d = document.createElement("div");
+          d.innerHTML = m.html || "";
+          return d.textContent || "";
+        })();
+        appendMsg("user", text, m.time, {
+          uploadCount: Number(m.uploadCount || 0),
+          uploadKeys: Array.isArray(m.uploadKeys) ? m.uploadKeys : [],
+          attachments: getCachedUploadAttachments(m.uploadKeys)
+        });
+      } else {
+        appendMsg("ai", m.html || "", m.time);
       }
     });
     return true;
@@ -593,7 +627,20 @@ async function loadConversation(id) {
     var messages = detail.messages || [];
     messages.forEach(function(m){
       if (m.role === "user") {
-        appendMsg("user", m.content || "", m.created_at);
+        var userMedia = parseJsonField(m.media);
+        var uploadCount = 0;
+        var uploadKeys = [];
+        userMedia.forEach(function(x) {
+          if (x && x.type === "upload-summary") {
+            uploadCount += Number(x.count || 0);
+            if (Array.isArray(x.keys)) uploadKeys = x.keys;
+          }
+        });
+        appendMsg("user", m.content || "", m.created_at, {
+          uploadCount: uploadCount,
+          uploadKeys: uploadKeys,
+          attachments: getCachedUploadAttachments(uploadKeys)
+        });
       } else {
         appendMsg("ai", buildAnswerHtml({ answer: m.content || "", sources: parseSources(m.sources), formulas: parseJsonField(m.formulas), media: parseJsonField(m.media), steps: parseJsonField(m.steps), mode: m.mode || "" }), m.created_at);
       }
@@ -789,6 +836,9 @@ document.addEventListener("DOMContentLoaded", function(){
   wireSuggestionChips();
   wireHistoryControls();
   wireTechStackPopover();
+  wireComposerAttachments();
+  wireComposerSheen();
+  initLiquidGlassComponent();
   clearChatToWelcome();
   refreshConversations().then(function(){
     if (!cloudHistoryEnabled) {
@@ -820,11 +870,420 @@ async function askRag(question) {
   return data.data || {};
 }
 
-async function askAgent(question) {
+// ==================== 图片附件（仅内存，不保存原图） ====================
+var _qaAttachments = [];
+var _qaSentPreviewUrls = [];
+var QA_MAX_ATTACHMENTS = 3;
+var QA_MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
+var QA_ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
+function getQaClientId() {
+  try {
+    var key = "qa_client_id";
+    var id = localStorage.getItem(key);
+    if (!id || id.length < 16) {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        id = window.crypto.randomUUID().replace(/-/g, "");
+      } else {
+        id = Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+      }
+      id = id.slice(0, 48);
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch (e) {
+    return "qa-anon-fallback";
+  }
+}
+
+function qaClientHeaders(extra) {
+  return authHeaders(Object.assign({ "X-QA-Client-Id": getQaClientId() }, extra || {}));
+}
+
+function formatAttachmentSize(bytes) {
+  var n = Number(bytes || 0);
+  if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + "MB";
+  if (n >= 1024) return Math.round(n / 1024) + "KB";
+  return n + "B";
+}
+
+function isAllowedImageFile(file) {
+  if (!file) return false;
+  if (QA_ALLOWED_IMAGE_TYPES.indexOf(file.type) !== -1) return true;
+  var name = String(file.name || "").toLowerCase();
+  return name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") || name.endsWith(".webp") || name.endsWith(".gif");
+}
+
+function renderAttachmentTray() {
+  var tray = document.getElementById("qaAttachmentTray");
+  if (!tray) return;
+  if (!_qaAttachments.length) {
+    tray.hidden = true;
+    tray.innerHTML = "";
+    return;
+  }
+  tray.hidden = false;
+  var html = _qaAttachments.map(function(item) {
+    var cls = "qa-attach-chip" + (item.status === "uploading" ? " is-uploading" : "") + (item.status === "error" ? " is-error" : "");
+    var status = item.status === "uploading" ? "上传中…" : (item.status === "error" ? (item.error || "上传失败") : formatAttachmentSize(item.size));
+    return '<div class="' + cls + '">' +
+      '<img class="qa-attach-thumb" src="' + escA(item.previewUrl) + '" alt="' + esc(item.name || "图片") + '">' +
+      '<div class="qa-attach-meta"><span class="qa-attach-name">' + esc(item.name || "图片") + '</span><span class="qa-attach-status">' + esc(status) + '</span></div>' +
+      '<button type="button" class="qa-attach-remove" data-remove-attach="' + esc(item.localId) + '" aria-label="移除图片"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
+      '</div>';
+  }).join("");
+  html += '<span class="qa-attachment-count">' + _qaAttachments.length + '/' + QA_MAX_ATTACHMENTS + '</span>';
+  tray.innerHTML = html;
+}
+
+var QA_UPLOAD_CACHE_KEY = "qa_upload_image_cache";
+var QA_UPLOAD_CACHE_LIMIT = 3.8 * 1024 * 1024;
+
+function readUploadCache() {
+  try {
+    var raw = sessionStorage.getItem(QA_UPLOAD_CACHE_KEY);
+    var parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeUploadCache(cache) {
+  try {
+    sessionStorage.setItem(QA_UPLOAD_CACHE_KEY, JSON.stringify(cache));
+    return true;
+  } catch (e) {
+    var entries = Object.keys(cache).map(function(key) {
+      return { key: key, createdAt: Number(cache[key].createdAt || 0) };
+    }).sort(function(a, b) { return a.createdAt - b.createdAt; });
+    while (entries.length) {
+      delete cache[entries.shift().key];
+      try {
+        sessionStorage.setItem(QA_UPLOAD_CACHE_KEY, JSON.stringify(cache));
+        return true;
+      } catch (e2) {}
+    }
+    return false;
+  }
+}
+
+function cacheUploadEntry(key, dataUrl, meta) {
+  if (!key || !dataUrl) return;
+  var cache = readUploadCache();
+  cache[key] = {
+    dataUrl: dataUrl,
+    name: meta && meta.name ? meta.name : "图片",
+    type: meta && meta.type ? meta.type : "image/jpeg",
+    size: meta && meta.size ? meta.size : 0,
+    createdAt: Date.now()
+  };
+  var total = 0;
+  Object.keys(cache).forEach(function(k) { total += String(cache[k].dataUrl || "").length; });
+  if (total > QA_UPLOAD_CACHE_LIMIT) {
+    var keys = Object.keys(cache).sort(function(a, b) { return (cache[a].createdAt || 0) - (cache[b].createdAt || 0); });
+    while (keys.length && total > QA_UPLOAD_CACHE_LIMIT) {
+      var old = keys.shift();
+      total -= String(cache[old].dataUrl || "").length;
+      delete cache[old];
+    }
+  }
+  writeUploadCache(cache);
+}
+
+function getCachedUploadAttachments(keys) {
+  var cache = readUploadCache();
+  return (Array.isArray(keys) ? keys : []).map(function(key) {
+    var entry = cache[key];
+    return entry && entry.dataUrl ? { previewUrl: entry.dataUrl, name: entry.name || "图片" } : null;
+  }).filter(Boolean);
+}
+
+function removeUploadCacheEntries(keys) {
+  if (!Array.isArray(keys) || !keys.length) return;
+  var cache = readUploadCache();
+  keys.forEach(function(key) { delete cache[key]; });
+  writeUploadCache(cache);
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function() { resolve(String(reader.result || "")); };
+    reader.onerror = function() { reject(new Error("图片读取失败")); };
+    reader.readAsDataURL(file);
+  });
+}
+
+function compressImageFile(file, maxSize, quality) {
+  return new Promise(function(resolve, reject) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function() {
+      try {
+        var scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        var dataUrl = canvas.toDataURL("image/jpeg", quality);
+        URL.revokeObjectURL(url);
+        resolve(dataUrl);
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        reject(e);
+      }
+    };
+    img.onerror = function() {
+      URL.revokeObjectURL(url);
+      reject(new Error("图片读取失败"));
+    };
+    img.src = url;
+  });
+}
+
+async function createSessionImageDataUrl(file) {
+  if (file.type !== "image/gif" && file.size <= 1.8 * 1024 * 1024) {
+    var original = await readFileAsDataUrl(file);
+    if (original.length <= 3.2 * 1024 * 1024) return original;
+  }
+  var compressed = await compressImageFile(file, 1600, 0.82);
+  if (compressed.length > 1.1 * 1024 * 1024) {
+    compressed = await compressImageFile(file, 1200, 0.76);
+  }
+  return compressed;
+}
+
+async function cacheFileForSession(file, key, name) {
+  try {
+    var dataUrl = await createSessionImageDataUrl(file);
+    cacheUploadEntry(key, dataUrl, { name: name, type: file.type, size: file.size });
+  } catch (e) {}
+}
+
+async function uploadQaAttachment(item) {
+  try {
+    var fd = new FormData();
+    fd.append("file", item.file);
+    var resp = await fetch(API_BASE + "/api/ai-engine/attachments", {
+      method: "POST",
+      headers: qaClientHeaders(),
+      body: fd
+    });
+    var data = await resp.json().catch(function(){ return {}; });
+    if (!resp.ok || data.success === false) throw new Error(data.message || "图片上传失败");
+    var stillThere = _qaAttachments.some(function(x) { return x.localId === item.localId; });
+    if (!stillThere) {
+      if (data.data && data.data.id) {
+        try { fetch(API_BASE + "/api/ai-engine/attachments/" + encodeURIComponent(data.data.id), { method: "DELETE", headers: qaClientHeaders() }); } catch (e) {}
+      }
+      return;
+    }
+    if (!data.data || !data.data.id) throw new Error("图片上传失败");
+    item.id = data.data.id;
+    item.status = "ready";
+    item.error = "";
+    renderAttachmentTray();
+  } catch (e) {
+    var exists = _qaAttachments.some(function(x) { return x.localId === item.localId; });
+    if (!exists) return;
+    item.status = "error";
+    item.error = e && e.message ? e.message : "上传失败";
+    renderAttachmentTray();
+    toast(item.error, "error");
+  }
+}
+
+function handlePickedFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList || []);
+  if (!files.length) return;
+  files.forEach(function(file) {
+    if (_qaAttachments.length >= QA_MAX_ATTACHMENTS) {
+      toast("最多上传 " + QA_MAX_ATTACHMENTS + " 张图片", "warning");
+      return;
+    }
+    if (!isAllowedImageFile(file)) {
+      toast("仅支持 JPG / PNG / WebP / GIF 图片", "warning");
+      return;
+    }
+    if (file.size > QA_MAX_ATTACHMENT_SIZE) {
+      toast("单张图片不能超过 10MB", "warning");
+      return;
+    }
+    var localId = "att_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+    var item = {
+      localId: localId,
+      cacheKey: localId,
+      file: file,
+      previewUrl: URL.createObjectURL(file),
+      name: file.name || "图片",
+      size: file.size || 0,
+      type: file.type || "",
+      status: "uploading",
+      id: null,
+      error: ""
+    };
+    _qaAttachments.push(item);
+    renderAttachmentTray();
+    cacheFileForSession(file, localId, item.name);
+    uploadQaAttachment(item);
+  });
+}
+
+function removeQaAttachment(localId) {
+  var idx = -1;
+  for (var i = 0; i < _qaAttachments.length; i++) {
+    if (_qaAttachments[i].localId === localId) { idx = i; break; }
+  }
+  if (idx < 0) return;
+  var item = _qaAttachments[idx];
+  _qaAttachments.splice(idx, 1);
+  if (item.id) {
+    try { fetch(API_BASE + "/api/ai-engine/attachments/" + encodeURIComponent(item.id), { method: "DELETE", headers: qaClientHeaders() }); } catch (e) {}
+  }
+  removeUploadCacheEntries([item.cacheKey || item.localId]);
+  try { URL.revokeObjectURL(item.previewUrl); } catch (e) {}
+  renderAttachmentTray();
+}
+
+function clearComposerAttachments() {
+  _qaAttachments.forEach(function(item) {
+    if (item.previewUrl) _qaSentPreviewUrls.push(item.previewUrl);
+  });
+  _qaAttachments = [];
+  renderAttachmentTray();
+}
+
+function wireComposerAttachments() {
+  var attachBtn = document.getElementById("qaAttachBtn");
+  var menu = document.getElementById("qaAttachMenu");
+  var chooseBtn = document.getElementById("qaChooseImageBtn");
+  var cameraBtn = document.getElementById("qaCameraBtn");
+  var fileInput = document.getElementById("qaFileInput");
+  var cameraInput = document.getElementById("qaCameraInput");
+  var tray = document.getElementById("qaAttachmentTray");
+
+  function setMenu(open) {
+    if (menu) menu.hidden = !open;
+    if (attachBtn) attachBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  if (attachBtn && menu) {
+    attachBtn.addEventListener("click", function(e) {
+      e.stopPropagation();
+      setMenu(menu.hidden);
+    });
+  }
+  if (chooseBtn && fileInput) {
+    chooseBtn.addEventListener("click", function(e) {
+      e.stopPropagation();
+      setMenu(false);
+      fileInput.click();
+    });
+  }
+  if (cameraBtn && cameraInput) {
+    cameraBtn.addEventListener("click", function(e) {
+      e.stopPropagation();
+      setMenu(false);
+      cameraInput.click();
+    });
+  }
+  if (fileInput) {
+    fileInput.addEventListener("change", function(e) {
+      handlePickedFiles(e.target.files);
+      e.target.value = "";
+    });
+  }
+  if (cameraInput) {
+    cameraInput.addEventListener("change", function(e) {
+      handlePickedFiles(e.target.files);
+      e.target.value = "";
+    });
+  }
+  if (tray) {
+    tray.addEventListener("click", function(e) {
+      var target = e.target && e.target.closest ? e.target.closest("[data-remove-attach]") : null;
+      if (!target) return;
+      removeQaAttachment(target.getAttribute("data-remove-attach"));
+    });
+  }
+  document.addEventListener("click", function(e) {
+    if (!menu || menu.hidden) return;
+    if (menu.contains(e.target) || (attachBtn && attachBtn.contains(e.target))) return;
+    setMenu(false);
+  });
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && menu && !menu.hidden) setMenu(false);
+  });
+  window.addEventListener("pagehide", function() {
+    _qaSentPreviewUrls.forEach(function(url) { try { URL.revokeObjectURL(url); } catch (e) {} });
+    _qaSentPreviewUrls = [];
+  });
+  renderAttachmentTray();
+}
+
+function initLiquidGlassComponent() {
+  var lib = window.LiquidGlass;
+  if (!lib || typeof lib.createLiquidGlass !== "function") return;
+  var composer = document.getElementById("qaComposer");
+  if (!composer || composer.getAttribute("data-lg-applied") === "1") return;
+  var radius = window.matchMedia && window.matchMedia("(max-width: 720px)").matches ? 24 : 28;
+  try {
+    window.LiquidGlass.createLiquidGlass("#qaComposer", {
+      bezelWidth: 18,
+      glassThickness: 44,
+      refractiveIndex: 1.45,
+      blur: 0.4,
+      saturation: 1.18,
+      specularSlope: 0.72,
+      radius: radius
+    });
+    var inner = composer.querySelector(".lg-inner");
+    var filter = inner ? (inner.style.backdropFilter || inner.style.webkitBackdropFilter || "") : "";
+    if (inner && filter.indexOf("url(") !== -1) {
+      composer.setAttribute("data-lg-applied", "1");
+    } else if (inner) {
+      inner.style.backdropFilter = "none";
+      inner.style.webkitBackdropFilter = "none";
+    }
+  } catch (e) {}
+}
+
+function wireComposerSheen() {
+  var composer = document.getElementById("qaComposer");
+  if (!composer) return;
+  var raf = 0;
+  var lastEvent = null;
+  composer.addEventListener("pointermove", function(e) {
+    lastEvent = e;
+    if (raf) return;
+    raf = requestAnimationFrame(function() {
+      raf = 0;
+      if (!lastEvent) return;
+      var rect = composer.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var x = Math.max(0, Math.min(1, (lastEvent.clientX - rect.left) / rect.width));
+      var y = Math.max(0, Math.min(1, (lastEvent.clientY - rect.top) / rect.height));
+      composer.style.setProperty("--qa-mx", (x * 100).toFixed(1) + "%");
+      composer.style.setProperty("--qa-my", (y * 100).toFixed(1) + "%");
+    });
+  });
+  composer.addEventListener("pointerleave", function() {
+    composer.style.setProperty("--qa-mx", "30%");
+    composer.style.setProperty("--qa-my", "20%");
+  });
+}
+
+async function askAgent(question, attachments) {
+  var body = { question: question };
+  if (attachments && attachments.length) body.attachments = attachments;
   var resp = await fetch(API_BASE + "/api/ai-engine/agent", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question: question }),
+    headers: qaClientHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
     signal: _abort.signal
   });
   var data = await resp.json().catch(function(){ return {}; });
@@ -894,22 +1353,54 @@ async function doSend() {
   var btn = document.getElementById("qaSendBtn");
   if (!ta || !btn) return;
   var input = (ta.value || "").trim();
-  if (!input) { toast("请输入问题", "warning"); return; }
+
+  if (_qaAttachments.some(function(a){ return a.status === "uploading"; })) {
+    toast("图片上传中，请稍候", "info");
+    return;
+  }
+  if (_qaAttachments.some(function(a){ return a.status === "error"; })) {
+    toast("有图片上传失败，请先移除后重试", "warning");
+    return;
+  }
+  var readyAttachments = _qaAttachments.filter(function(a){ return a.status === "ready" && a.id; });
+  if (!input && !readyAttachments.length) {
+    toast("请输入问题或上传图片", "warning");
+    return;
+  }
+
+  var question = input || "这个药材是什么？";
+  var attachmentPayload = readyAttachments.map(function(a){ return { id: a.id, type: "image", name: a.name }; });
+  var uploadKeys = readyAttachments.map(function(a){ return a.cacheKey || a.localId; }).filter(Boolean);
+  var uploadSummary = readyAttachments.length ? [{ type: "upload-summary", count: readyAttachments.length, keys: uploadKeys }] : [];
 
   _busy = true;
   ta.value = "";
-  appendMsg("user", input);
+  appendMsg("user", question, null, {
+    attachments: readyAttachments.map(function(a){ return { previewUrl: a.previewUrl, name: a.name }; }),
+    uploadCount: readyAttachments.length,
+    uploadKeys: uploadKeys
+  });
+  clearComposerAttachments();
+
   var aiDiv = appendMsg("ai", '<div class="rag-loading"><div class="rag-pipeline-anim"><span class="rag-dot"></span><span class="rag-dot"></span><span class="rag-dot"></span></div><div class="rag-status-text">正在生成回答...</div></div>');
   btn.disabled = true;
   btn.innerHTML = '<i class="fas fa-spinner fa-pulse"></i> 生成中...';
-  var loadingSteps = [
-    "理解问题：分析用户意图...",
-    "Agent 决策：自主选择工具...",
-    "三路混合检索：BM25 + 向量 + 图检索...",
-    "图遍历：扩展性味、归经、功效、方剂...",
-    "整理证据：汇总图谱上下文...",
-    "Model 生成：输出最终答案..."
-  ];
+  var loadingSteps = readyAttachments.length
+    ? [
+        "正在识别图片中的药材...",
+        "正在匹配知识图谱药材...",
+        "Agent 正在整理多张图片的识别结果...",
+        "正在整理证据：汇总图谱上下文...",
+        "Model 生成：输出最终答案..."
+      ]
+    : [
+        "理解问题：分析用户意图...",
+        "Agent 决策：自主选择工具...",
+        "三路混合检索：BM25 + 向量 + 图检索...",
+        "图遍历：扩展性味、归经、功效、方剂...",
+        "整理证据：汇总图谱上下文...",
+        "Model 生成：输出最终答案..."
+      ];
   var loadingIndex = 0;
   var loadingTimer = null;
   var loadingText = aiDiv ? aiDiv.querySelector(".rag-status-text") : null;
@@ -925,8 +1416,8 @@ async function doSend() {
     _abort = new AbortController();
     if (cloudHistoryEnabled) {
       try {
-        await ensureConversation(input);
-        await saveCloudMessage("user", input, {});
+        await ensureConversation(question);
+        await saveCloudMessage("user", question, { media: uploadSummary });
       } catch (e) {
         cloudHistoryEnabled = false;
         renderConversationList();
@@ -936,7 +1427,7 @@ async function doSend() {
 
     var result;
     // 统一走 Agent：LLM 自主决策调用工具，经典 RAG 仅在后端 agent-fallback 兜底
-    result = await askAgent(input);
+    result = await askAgent(question, attachmentPayload);
     var mcA = aiDiv ? aiDiv.querySelector(".message-content") : null;
     if (mcA) mcA.innerHTML = buildAnswerHtml(result);
 

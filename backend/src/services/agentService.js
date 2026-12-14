@@ -35,7 +35,11 @@ function initializeLLM() {
 // =============================================
 // 构建系统提示词（含工具描述 + ReAct 格式）
 // =============================================
-function buildSystemPrompt() {
+function buildSystemPrompt(options) {
+  const attachmentCount = options && Array.isArray(options.attachments) ? options.attachments.length : 0;
+  const attachmentNote = attachmentCount > 0
+    ? "\n本次用户上传了 " + attachmentCount + " 张图片（按上传顺序编号 1 到 " + attachmentCount + "）。如果问题涉及图片内容，请调用 recognize_herb_image；该工具会自动读取本次上传的图片，不需要你传文件 ID。"
+    : "";
   return `你是神农AI，一个专业的中医药知识问答助手。你可以使用以下工具来回答问题：
 
 ${getToolDescriptions()}
@@ -57,8 +61,17 @@ Final Answer: 最终答案（完整、专业、面向用户）
 2. 绝对不要自己编造 Observation，Observation 只能由系统提供
 3. 绝对不要在一次输出里完成整个循环，不要提前输出 Final Answer
 4. 只有收到足够的 Observation 后，才在下一步单独输出 Final Answer
-5. 药材信息与媒体：询问某一味具体药材的信息、介绍、功效详情、图片、视频、长相或外观时，应同时调用 search_herbs（取知识）和 herb_media（取图片/视频）；只要最终回答围绕某一味具体药材展开，就必须至少调用一次 herb_media（即使 search_herbs 已返回知识）；只问图片/视频时可只调 herb_media；询问“数据库里有哪些药材视频/图片”这类清单问题，必须调用 list_herb_media；宽泛推荐问题不要调用媒体工具
+5. 药材信息与媒体：询问某一味具体药材的信息、介绍、功效详情、图片、视频、长相或外观时，优先调用 search_herbs（取知识）和 herb_media（取图片/视频）；如果 search_herbs 的 Observation 已明确提示“媒体库已附带”（系统会自动把媒体放进 media 字段），则不必重复调用 herb_media；只问图片/视频时可只调 herb_media；询问“数据库里有哪些药材视频/图片”这类清单问题，必须调用 list_herb_media；宽泛推荐问题不要调用媒体工具；多图识别时不要对每味药材都重复调用 herb_media，优先复用 search_herbs 已返回的媒体
 6. 优先调用工具获取知识库证据，再基于 Observation 生成回答，不要凭空编造
+7. 图片识别：如果本次请求附带了上传图片，且用户是在问“这是什么/识别/看看/图中/这个药材”等与图片相关的问题，必须先调用 recognize_herb_image。它会一次识别本次请求的全部图片，并按上传顺序返回每张图的药材名和置信度；不要自己猜图片内容
+8. 识图后必须对每个不同的药材名分别调用 search_herbs 检索知识图谱，并且必须带 focus 参数（值为识别出的药材名，例如 {"question":"人参","focus":"人参"}）；同一药材不要重复检索；search_herbs 返回的药材名才是最终参考药材
+9. 多图回答规则：
+   - 全部图片都是同一味药材：用“这些都是xxx药材。”开头，合并介绍一次，再给该药材的信息；
+   - 不同药材：用“这些属于不同药材，分开来说：”开头，按“第一张：xxx…”，“第二张：xxx…”逐张说明；
+   - 某张识别失败或图谱未收录：逐张说明情况，不要编造药材或功效
+10. 如果用户上传了图片但问题与图片无关，可以不调用识别工具，正常按文字回答
+11. 识别结果仅供参考，不代表诊断；置信度低时要提醒用户换清晰图片
+${attachmentNote}
 `;
 }
 
@@ -110,7 +123,7 @@ async function callLLM(messages) {
 // =============================================
 // Agent 主循环
 // =============================================
-async function runAgent(question) {
+async function runAgent(question, options) {
   const model = initializeLLM();
   if (!model) {
     return { answer: "", steps: [], error: "LLM 未初始化", sources: [] };
@@ -120,8 +133,10 @@ async function runAgent(question) {
   const collectedHerbs = []; // 收集检索到的药材，用于“参考药材”chip
   const collectedFormulas = []; // 收集检索到的方剂，用于“关联方剂”chip
   const collectedMedia = []; // 收集多媒体（图片/视频），用于回答区展示
+  const attachments = options && Array.isArray(options.attachments) ? options.attachments : [];
+  const context = { attachments };
   const messages = [
-    { role: "system", content: buildSystemPrompt() },
+    { role: "system", content: buildSystemPrompt({ attachments }) },
     { role: "user", content: question }
   ];
 
@@ -162,7 +177,7 @@ async function runAgent(question) {
       let resultFormulas = [];
       let resultMedia = [];
       try {
-        const raw = await tool.run(parsed.actionInput || {});
+        const raw = await tool.run(parsed.actionInput || {}, context);
         if (raw && typeof raw === "object") {
           resultText = raw.text || JSON.stringify(raw);
           if (Array.isArray(raw.herbs)) resultHerbs = raw.herbs;
@@ -200,9 +215,9 @@ async function runAgent(question) {
 // =============================================
 // 对外主入口：Agent 问答（含兜底）
 // =============================================
-async function answerWithAgent(question) {
+async function answerWithAgent(question, options) {
   try {
-    const result = await runAgent(question);
+    const result = await runAgent(question, options);
     if (result.answer) {
       return { answer: result.answer, steps: result.steps, mode: "agent", sources: result.sources || [], formulas: result.formulas || [], media: result.media || [] };
     }

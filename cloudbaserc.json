@@ -1,0 +1,7 @@
+{
+  "envId": "cloud1-4giky3q4b410bdbd",
+  "$schema": "https://static.cloudbase.net/cli/cloudbaserc.schema.json",
+  "cloudrun": {
+    "name": "shennong-ai"
+  }
+}

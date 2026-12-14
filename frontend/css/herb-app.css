@@ -1755,3 +1755,128 @@ video {
   }
 }
 
+/* ==================== Hero 轮播：高透液态玻璃左右箭头（边缘折射版） ==================== */
+.hero-carousel.is-enhanced .hero-carousel-track {
+  animation: none;
+  transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.2, 1);
+  will-change: transform;
+}
+
+.hero-carousel.is-enhanced .hero-carousel-dots span {
+  animation: none;
+  transition: background-color 0.25s ease, transform 0.25s ease;
+}
+
+.hero-carousel-dots span.is-active {
+  background: var(--primary);
+  transform: scaleX(1.45);
+}
+
+.hero-glass-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hero-carousel-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow:
+    0 8px 22px rgba(10, 30, 18, 0.22),
+    0 1px 2px rgba(10, 30, 18, 0.12);
+  transform: translateY(-50%);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hero-carousel-arrow-warp {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  /* 参考 liquid-glass-react：backdrop-filter 负责捕获背景，SVG filter 负责边缘真实位移；滤镜内部用位移图的 alpha 做边缘遮罩，中心保持原始清晰画面 */
+  background: transparent;
+  -webkit-backdrop-filter: blur(0.3px) saturate(112%);
+  backdrop-filter: blur(0.3px) saturate(112%);
+  filter: url(#hero-glass-refraction);
+  -webkit-filter: url(#hero-glass-refraction);
+}
+
+.hero-carousel-arrow-icon {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+  transition: transform 0.2s ease;
+}
+
+.hero-carousel-prev { left: 12px; }
+.hero-carousel-next { right: 12px; }
+
+.hero-carousel-arrow:hover {
+  transform: translateY(-50%) scale(1.055);
+  box-shadow:
+    0 10px 26px rgba(10, 30, 18, 0.27),
+    0 1px 2px rgba(10, 30, 18, 0.14);
+}
+
+.hero-carousel-arrow:active {
+  transform: translateY(-50%) scale(0.95);
+}
+
+.hero-carousel-arrow:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+.hero-carousel-prev:hover .hero-carousel-arrow-icon { transform: translateX(-1px); }
+.hero-carousel-next:hover .hero-carousel-arrow-icon { transform: translateX(1px); }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .hero-carousel-arrow { background: rgba(255, 255, 255, 0.18); }
+}
+
+@media (max-width: 720px) {
+  .hero-carousel-arrow {
+    width: 38px;
+    height: 38px;
+  }
+  .hero-carousel-arrow-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .hero-carousel-prev { left: 8px; }
+  .hero-carousel-next { right: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-carousel.is-enhanced .hero-carousel-track,
+  .hero-carousel.is-enhanced .hero-carousel-dots span,
+  .hero-carousel-arrow,
+  .hero-carousel-arrow-icon {
+    transition: none !important;
+  }
+}

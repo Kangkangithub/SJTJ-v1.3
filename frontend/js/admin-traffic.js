@@ -332,8 +332,68 @@
     });
   }
 
+  function initTrafficLiquidGlass() {
+    var lib = window.LiquidGlass;
+    if (!lib || typeof lib.createLiquidGlass !== "function") {
+      document.documentElement.classList.add("no-liquid-glass");
+      return;
+    }
+    var isMobile = window.matchMedia && window.matchMedia("(max-width: 720px)").matches;
+    var targets = [
+      {
+        selector: ".topbar-glass",
+        options: {
+          bezelWidth: 18,
+          glassThickness: 44,
+          refractiveIndex: 1.45,
+          blur: 0.28,
+          saturation: 1.18,
+          specularSlope: 0.72,
+          radius: isMobile ? 28 : 33
+        }
+      },
+      {
+        selector: ".hero",
+        options: {
+          bezelWidth: 20,
+          glassThickness: 48,
+          refractiveIndex: 1.45,
+          blur: 0.32,
+          saturation: 1.18,
+          specularSlope: 0.7,
+          radius: 24
+        }
+      }
+    ];
+    var supported = true;
+    targets.forEach(function(target) {
+      var el = document.querySelector(target.selector);
+      if (!el || el.getAttribute("data-lg-applied") === "1") return;
+      try {
+        lib.createLiquidGlass(target.selector, target.options);
+        var inner = el.querySelector(".lg-inner");
+        var filter = inner ? (inner.style.backdropFilter || inner.style.webkitBackdropFilter || "") : "";
+        if (inner && filter.indexOf("url(") !== -1) {
+          el.setAttribute("data-lg-applied", "1");
+        } else {
+          if (inner) {
+            inner.style.backdropFilter = "none";
+            inner.style.webkitBackdropFilter = "none";
+          }
+          el.setAttribute("data-lg-fallback", "1");
+          supported = false;
+        }
+      } catch (e) {
+        el.setAttribute("data-lg-fallback", "1");
+        supported = false;
+      }
+    });
+    if (!supported) document.documentElement.classList.add("no-liquid-glass");
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initTheme();
+    initTrafficLiquidGlass();
     var active = document.querySelector(".range-tabs button.active");
     if (active) active.setAttribute("aria-selected", "true");
     setRangeBadge();

@@ -12,6 +12,7 @@
 
 const hybridSearchService = require("./hybridSearchService");
 const ragServiceV2 = require("./ragServiceV2");
+const herbVisionService = require("./herbVisionService");
 const path = require("path");
 const fs = require("fs");
 
@@ -77,10 +78,11 @@ async function callDeepSeek(messages, temperature = 0.3, maxTokens = 800) {
 // =============================================
 const searchHerbsTool = {
   name: "search_herbs",
-  description: "检索与问题相关的药材，使用三路混合检索（BM25全文 + 向量语义 + 知识图谱）+ RRF 融合，并做 1-2 跳图遍历返回性味归经/功效/方剂/配伍等完整图谱上下文，返回排序后的药材名列表与图谱证据",
-  parameters: { question: "检索问题或关键词，如“补气药材有哪些”" },
+  description: "检索与问题相关的药材，使用三路混合检索（BM25全文 + 向量语义 + 知识图谱）+ RRF 融合，并做 1-2 跳图遍历返回性味归经/功效/方剂/配伍等完整图谱上下文，返回排序后的药材名列表与图谱证据。可传 focus 把结果限定到某一味药材（识图后必须传）",
+  parameters: { question: "检索问题或关键词，如“补气药材有哪些”", focus: "可选：限定到某一味具体药材（如识图结果“人参”），只把这味药材作为参考药材" },
   async run(args) {
     const q = args.question || args.q || "";
+    const focus = String(args.focus || args.herb || "").trim();
     if (!q) return { text: "缺少检索问题", herbs: [] };
     // 1) 三路混合检索拿药材名
     const hybrid = await hybridSearchService.hybridSearch(q, []);
@@ -90,7 +92,18 @@ const searchHerbsTool = {
     // 2) 按名取图谱详情
     const herbs = await ragServiceV2.searchNeo4jByNames(rankedNames);
     // 3) 1-2 跳图遍历：性味/归经/功效/方剂/配伍冲突
-    const enriched = await ragServiceV2.enrichWithGraphTraversal({ herbs, formulas: [] });
+    let enriched = await ragServiceV2.enrichWithGraphTraversal({ herbs, formulas: [] });
+    // 识图场景：把结果限定到识别出的那一味药材，避免把相似药材全部当成参考药材
+    if (focus) {
+      let focusedHerbs = enriched.herbs.filter(h => h.name === focus);
+      if (!focusedHerbs.length) {
+        focusedHerbs = await ragServiceV2.searchNeo4jByNames([focus]);
+      }
+      if (!focusedHerbs.length) {
+        return { text: "知识图谱未收录药材「" + focus + "」，无法给出该药材的详细信息。", herbs: [], formulas: [], media: [] };
+      }
+      enriched = await ragServiceV2.enrichWithGraphTraversal({ herbs: focusedHerbs, formulas: [] });
+    }
     // 4) 构建结构化图谱上下文
     const contextText = ragServiceV2.buildContextText(enriched);
 
@@ -105,9 +118,11 @@ const searchHerbsTool = {
       : "";
 
     const mentionedNames = rankedNames.filter(name => q.includes(name));
-    const mediaTarget = mentionedNames.length === 1
-      ? mentionedNames[0]
-      : (mentionedNames.length === 0 && rankedNames.length === 1 ? rankedNames[0] : null);
+    const mediaTarget = focus
+      ? focus
+      : (mentionedNames.length === 1
+        ? mentionedNames[0]
+        : (mentionedNames.length === 0 && rankedNames.length === 1 ? rankedNames[0] : null));
     const media = [];
     if (mediaTarget) {
       const imageExt = IMAGE_EXTENSIONS.find(ext => fs.existsSync(path.join(HERB_IMAGE_DIR, mediaTarget + ext)));
@@ -119,7 +134,7 @@ const searchHerbsTool = {
       ? "\n\n媒体库已附带该药材的 " + media.map(m => m.type === "video" ? "视频" : "图片").join("、") + "，前端会自动展示。"
       : "";
 
-    const text = "三路混合检索命中 " + enriched.herbs.length + " 味药材、" + enriched.formulas.length + " 首方剂，图谱上下文如下：\n" + contextText + mediaNote + mediaText;
+    const text = (focus ? "已定位药材「" + focus + "」。" : "") + "三路混合检索命中 " + enriched.herbs.length + " 味药材、" + enriched.formulas.length + " 首方剂，图谱上下文如下：\n" + contextText + mediaNote + mediaText;
     return {
       text,
       herbs: enriched.herbs.map(h => h.name),
@@ -322,9 +337,69 @@ const checkCompatibilityTool = {
 };
 
 // =============================================
+// 工具7：recognize_herb_image —— 多图药材识别（qwen3.5）
+// 只负责识图，返回每张图的药材名 + 置信度；匹配知识图谱仍交给 search_herbs
+// =============================================
+const recognizeHerbImageTool = {
+  name: "recognize_herb_image",
+  description: "当用户上传了图片并询问图片里的药材是什么、识别这张图、看看这是什么药材时使用。一次识别当前请求的全部上传图片（按上传顺序编号），返回每张图的药材名和置信度；识别结果必须再调用 search_herbs 去知识图谱匹配。只有本次请求确实有上传图片时才调用。",
+  parameters: { hint: "可选：用户问题或补充说明，帮助识别" },
+  async run(args, context) {
+    if (context && context.recognitionText) {
+      return { text: context.recognitionText, recognized: context.recognitionResult || [] };
+    }
+    const attachments = context && Array.isArray(context.attachments) ? context.attachments : [];
+    if (!attachments.length) {
+      return { text: "当前请求没有上传图片，无法识图。" };
+    }
+
+    const results = await Promise.all(attachments.map(async (att, index) => {
+      const number = index + 1;
+      try {
+        const recognition = await herbVisionService.recognizeHerbBuffer(att.buffer, att.mime);
+        if (!recognition) {
+          return { index: number, herbName: "", confidence: 0, error: "识图服务未配置" };
+        }
+        return {
+          index: number,
+          herbName: String(recognition.herbName || "").trim(),
+          confidence: Number(recognition.confidence || 0) || 0,
+          error: null
+        };
+      } catch (e) {
+        return {
+          index: number,
+          herbName: "",
+          confidence: 0,
+          error: e && e.message ? e.message : "识别失败"
+        };
+      }
+    }));
+
+    const lines = results.map(function(r) {
+      return r.herbName
+        ? "第" + r.index + "张：" + r.herbName + "（置信度 " + r.confidence.toFixed(2) + "）"
+        : "第" + r.index + "张：未能识别（" + (r.error || "图片不够清晰") + "）";
+    });
+    const validCount = results.filter(function(r) { return r.herbName; }).length;
+    let text = "图片识别结果（共 " + attachments.length + " 张，按上传顺序）：\n" + lines.join("\n");
+    if (validCount > 0) {
+      text += "\n请对识别出的每个不同药材分别调用 search_herbs 检索知识图谱，再按图片顺序整合回答；同一药材不要重复检索。";
+    } else {
+      text += "\n没有识别出明确药材，请提示用户换一张清晰图片后重试，不要编造药材。";
+    }
+    if (context) {
+      context.recognitionText = text;
+      context.recognitionResult = results;
+    }
+    return { text: text, recognized: results };
+  }
+};
+
+// =============================================
 // 工具注册表
 // =============================================
-const agentTools = [searchHerbsTool, searchFormulasTool, enrichHerbTool, herbMediaTool, listHerbMediaTool, checkCompatibilityTool];
+const agentTools = [searchHerbsTool, searchFormulasTool, enrichHerbTool, herbMediaTool, listHerbMediaTool, checkCompatibilityTool, recognizeHerbImageTool];
 
 function getTool(name) {
   return agentTools.find(t => t.name === name);
