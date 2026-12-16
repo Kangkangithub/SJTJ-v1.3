@@ -30,18 +30,18 @@
     <td width="33%" align="center"><img src="pics/知识图谱页面.png" alt="D3 力导向知识图谱" width="100%"><br><sub>知识图谱</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="pics/知识图谱地图页面.png" alt="中国地图产地分布" width="100%"><br><sub>地图视图</sub></td>
+    <td align="center"><img src="pics/地图视图.png" alt="中国地图产地分布" width="100%"><br><sub>地图视图</sub></td>
     <td align="center"><img src="pics/药材查询页面.png" alt="药材查询列表" width="100%"><br><sub>药材查询</sub></td>
     <td align="center"><img src="pics/药材识别页面.png" alt="拍照识药" width="100%"><br><sub>拍照识药</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="pics/AI问答+药材信息.png" alt="AI 问答与药材详情面板" width="100%"><br><sub>AI 问答</sub></td>
-    <td align="center"><img src="pics/AI管理助手-数据查询.png" alt="管理员 AI 助手数据查询" width="100%"><br><sub>管理员 AI 助手 · 数据查询</sub></td>
+    <td align="center"><img src="pics/AI问答.png" alt="AI 问答与药材详情面板" width="100%"><br><sub>AI 问答</sub></td>
     <td align="center"><img src="pics/AI管理助手-统计分析.png" alt="管理员 AI 助手统计分析图表" width="100%"><br><sub>管理员 AI 助手 · 统计分析</sub></td>
+    <td align="center"><img src="pics/AI管理助手-数据导入.png" alt="管理员 AI 助手多媒体素材导入" width="100%"><br><sub>管理员 AI 助手 · 素材导入</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="pics/AI管理助手-数据导入.png" alt="管理员 AI 助手多媒体素材导入" width="100%"><br><sub>管理员 AI 助手 · 素材导入</sub></td>
     <td align="center"><img src="pics/方剂推荐和配伍检测页面.png" alt="方剂推荐与配伍检测" width="100%"><br><sub>方剂推荐与配伍检测</sub></td>
+    <td align="center"><img src="pics/后台访问统计.png" alt="后台访问统计" width="100%"><br><sub>后台访问统计</sub></td>
     <td align="center"><img src="pics/个人中心页面.png" alt="个人中心" width="100%"><br><sub>个人中心</sub></td>
   </tr>
 </table>
