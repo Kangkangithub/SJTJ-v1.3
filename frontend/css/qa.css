@@ -2567,9 +2567,9 @@ button.rag-source-tag {
 
 .qa-page .qa-container {
   background:
-    radial-gradient(460px 180px at 12% 108%, rgba(47, 118, 81, 0.18), transparent 68%),
-    radial-gradient(420px 170px at 92% 112%, rgba(37, 65, 74, 0.14), transparent 70%),
-    radial-gradient(320px 120px at 55% 120%, rgba(199, 228, 229, 0.32), transparent 72%),
+    radial-gradient(460px 180px at 12% 108%, rgba(47, 118, 81, 0.22), transparent 68%),
+    radial-gradient(420px 170px at 92% 112%, rgba(37, 65, 74, 0.18), transparent 70%),
+    radial-gradient(320px 120px at 55% 120%, rgba(199, 228, 229, 0.38), transparent 72%),
     var(--surface);
 }
 
@@ -2581,10 +2581,10 @@ button.rag-source-tag {
 
 /* ==================== StyleKit Liquid Glass · QA 输入区 ==================== */
 .qa-page .qa-liquid-composer {
-  --qa-glass-tint: rgba(255, 255, 255, 0.30);
-  --qa-glass-border: rgba(255, 255, 255, 0.55);
+  --qa-glass-tint: rgba(255, 255, 255, 0.26);
+  --qa-glass-border: rgba(255, 255, 255, 0.62);
   --qa-glass-focus: #557b79;
-  --qa-glass-shadow: 0 8px 22px rgba(8, 24, 50, 0.12);
+  --qa-glass-shadow: 0 10px 26px rgba(8, 24, 50, 0.10);
   --qa-motion: 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
   display: flex;
@@ -2593,7 +2593,7 @@ button.rag-source-tag {
   margin-top: auto;
   padding: 10px 12px;
   border: 1px solid var(--qa-glass-border);
-  border-radius: 28px;
+  border-radius: 32px;
   background: var(--qa-glass-tint);
   box-shadow:
     var(--qa-glass-shadow),
@@ -2613,7 +2613,21 @@ button.rag-source-tag {
   isolation: auto;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.26);
+  box-shadow: var(--qa-glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.82);
+}
+
+.qa-page .qa-liquid-composer > :not(.lg-inner):not(.lg-clone):not(.qa-glass-sheen) {
+  position: relative;
+  z-index: 5;
+}
+
+.qa-page .qa-liquid-composer > .qa-glass-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .qa-page .qa-liquid-composer::before {
@@ -2653,24 +2667,35 @@ button.rag-source-tag {
 .qa-page .qa-glass-sheen {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 4;
   border-radius: inherit;
   pointer-events: none;
-  background: radial-gradient(240px circle at var(--qa-mx, 30%) var(--qa-my, 20%), rgba(255, 255, 255, 0.46), transparent 64%);
-  opacity: 0.34;
-  transition: opacity var(--qa-motion);
+  background:
+    linear-gradient(112deg, transparent 36%, rgba(255, 255, 255, 0.42) 50%, transparent 64%) 140% 0 / 240% 100% no-repeat,
+    radial-gradient(240px circle at var(--qa-mx, 30%) var(--qa-my, 20%), rgba(255, 255, 255, 0.5), transparent 64%);
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+
+@keyframes qaSheenSweep {
+  0% { background-position: 140% 0, 0 0; }
+  60% { background-position: -40% 0, 0 0; }
+  100% { background-position: -40% 0, 0 0; }
+}
+
+@keyframes qaSheenPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.14); }
 }
 
 .qa-page .qa-liquid-composer:focus-within {
-  border-color: rgba(85, 123, 121, 0.65);
-  box-shadow:
-    var(--qa-glass-shadow),
-    0 0 0 2px rgba(85, 123, 121, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.58);
+  border-color: rgba(255, 255, 255, 0.62);
+  box-shadow: var(--qa-glass-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.82);
 }
 
 .qa-page .qa-liquid-composer:focus-within .qa-glass-sheen {
-  opacity: 0.58;
+  opacity: 1;
+  animation: qaSheenSweep 3.2s ease-in-out infinite, qaSheenPulse 2.4s ease-in-out infinite;
 }
 
 .qa-page .qa-input-row {
@@ -3039,4 +3064,111 @@ button.rag-source-tag {
     transition: none !important;
   }
   .qa-page .qa-glass-sheen { display: none; }
+}
+
+/* ============================================================
+   QA 输入区液态玻璃按钮：轻压 + 420ms 弹性回弹（与顶栏一致）
+   ============================================================ */
+.qa-page .qa-liquid-composer .qa-plus-btn,
+.qa-page .qa-liquid-composer #qaSendBtn,
+.qa-page .qa-liquid-composer .qa-attach-item {
+  transform-origin: center;
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.qa-page .qa-liquid-composer .qa-plus-btn.is-pressing,
+.qa-page .qa-liquid-composer #qaSendBtn.is-pressing,
+.qa-page .qa-liquid-composer .qa-attach-item.is-pressing {
+  transform: scale(0.96) !important;
+  transition-duration: 110ms !important;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qa-page .qa-liquid-composer .qa-plus-btn.is-pressing,
+  .qa-page .qa-liquid-composer #qaSendBtn.is-pressing,
+  .qa-page .qa-liquid-composer .qa-attach-item.is-pressing {
+    transform: none !important;
+  }
+}
+
+/* 输入栏后方的装饰层：给液态玻璃边缘提供可折射的光斑与斜线细节 */
+
+
+.qa-page .qa-container > .chat-window,
+.qa-page .qa-container > .qa-controls {
+  position: relative;
+  z-index: 1;
+}
+
+/* ============================================================
+   液态玻璃悬浮输入栏：浮在对话内容之上，不再占据底部白色区域
+   ============================================================ */
+.qa-page .qa-container {
+  position: relative;
+  background: var(--surface);
+}
+
+.qa-page .qa-container::after {
+  content: none;
+  display: none;
+}
+
+.qa-page .qa-container > .chat-window {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  margin-bottom: 0;
+  padding-bottom: 122px;
+  position: relative;
+  z-index: 1;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background:
+    radial-gradient(520px 220px at 10% 104%, rgba(47, 118, 81, 0.16), transparent 70%),
+    radial-gradient(480px 200px at 92% 106%, rgba(37, 65, 74, 0.12), transparent 72%),
+    radial-gradient(360px 160px at 55% 112%, rgba(199, 228, 229, 0.34), transparent 74%),
+    linear-gradient(180deg, #fbfcf9 0%, #f3f8f2 100%);
+}
+
+.qa-page .qa-container > .qa-liquid-composer {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 22px;
+  width: auto;
+  margin: 0;
+  z-index: 8;
+}
+
+@media (max-width: 720px) {
+  .qa-page .qa-container > .chat-window {
+    padding-bottom: 106px;
+  }
+  .qa-page .qa-container > .qa-liquid-composer {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+}
+
+/* ============================================================
+   「＋」附件菜单：液态玻璃面板
+   ============================================================ */
+.qa-page .qa-attach-menu[data-lg-applied="1"] {
+  isolation: auto;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(255, 255, 255, 0.26);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow: 0 12px 32px rgba(8, 24, 50, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.82);
+}
+
+.qa-page .qa-attach-menu > :not(.lg-inner):not(.lg-clone) {
+  position: relative;
+  z-index: 5;
 }

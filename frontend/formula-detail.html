@@ -6,11 +6,24 @@
   <title>方剂详情 - 神农AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/herb-app.css">
+  <link rel="stylesheet" href="css/herb-app.css?v=20261216search19">
+    <script>
+      (function () {
+        try {
+          var probe = document.createElement("div");
+          probe.style.backdropFilter = "url(#lg-probe)";
+          if (!window.chrome || probe.style.backdropFilter.indexOf("url") === -1) return;
+          document.documentElement.classList.add("topbar-liquid-glass");
+        } catch (e) {}
+      })();
+    </script>
 </head>
 <body data-page="formulaDetail">
   <div id="app"></div>
   <script src="js/herb-data.js"></script>
-  <script src="js/herb-pages.js"></script>
+  <script src="js/herb-pages.js?v=20261216search19"></script>
+    <script src="js/nav-indicator.js?v=20261216nav4" defer></script>
+    <script src="js/glass-lens.js?v=20261216lens2" defer></script>
+  <script src="js/liquid-press.js?v=20261216press5" defer></script>
 </body>
 </html>

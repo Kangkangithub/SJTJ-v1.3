@@ -45,20 +45,32 @@ function initNavToggle() {
     if (!toggle || !nav) return;
     let overlay = null;
 
+    let glassTimer = 0;
+
     function openNav() {
+        clearTimeout(glassTimer);
         nav.classList.add('open');
         toggle.setAttribute('aria-expanded', 'true');
         if (!overlay) {
             overlay = document.createElement('div');
             overlay.className = 'nav-overlay';
-            document.body.appendChild(overlay);
+            (nav.closest('.page-shell') || document.body).appendChild(overlay);
             overlay.addEventListener('click', closeNav);
+        }
+        if (window.TopbarGlass && typeof window.TopbarGlass.glassDrawer === 'function') {
+            window.TopbarGlass.glassDrawer(nav);
         }
     }
     function closeNav() {
         nav.classList.remove('open');
         toggle.setAttribute('aria-expanded', 'false');
         if (overlay) { overlay.remove(); overlay = null; }
+        clearTimeout(glassTimer);
+        glassTimer = setTimeout(function () {
+            if (!nav.classList.contains('open') && window.TopbarGlass && typeof window.TopbarGlass.removeDrawerGlass === 'function') {
+                window.TopbarGlass.removeDrawerGlass(nav);
+            }
+        }, 340);
     }
 
     toggle.addEventListener('click', () => {

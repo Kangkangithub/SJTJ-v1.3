@@ -319,3 +319,86 @@ video.admin-media-thumb { width: 96px; height: 56px; }
 @media (max-width: 720px) {
   .admin-media-grid { grid-template-columns: 1fr; }
 }
+
+/* ============================================================
+   管理后台 · 移动端适配
+   ============================================================ */
+.admin-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-main > *,
+.admin-card,
+.admin-gate {
+  min-width: 0;
+}
+
+.admin-table-wrap {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 720px) {
+  .admin-card,
+  .admin-gate {
+    padding: 16px;
+  }
+
+  .admin-title-row {
+    gap: 10px;
+  }
+
+  .admin-title-row h1 {
+    font-size: 24px;
+  }
+
+  .admin-title-row p,
+  .admin-section-header p {
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .admin-toolbar {
+    margin: 14px 0 10px;
+    gap: 8px;
+  }
+
+  .admin-search-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .admin-table th,
+  .admin-table td {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .admin-pagination {
+    gap: 8px;
+  }
+
+  .admin-pagination .btn {
+    flex: 1 1 0;
+  }
+
+  .admin-modal {
+    place-items: end center;
+    padding: 10px;
+  }
+
+  .admin-modal-dialog {
+    width: 100%;
+    max-height: 90vh;
+    padding: 16px;
+    border-radius: 20px 20px 16px 16px;
+  }
+
+  .admin-modal-header h2 {
+    font-size: 20px;
+  }
+
+  .admin-actions-cell .btn {
+    margin-right: 6px;
+  }
+}

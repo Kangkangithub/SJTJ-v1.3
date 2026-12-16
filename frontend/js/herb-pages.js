@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   const PAGE_MAP = {
     'index.html': 'home',
     'herb-search.html': 'search',
@@ -68,10 +68,14 @@
   let homeChartInstances = [];
   let homeChartResizeBound = false;
   const HOME_CHART_PALETTE = ['#2f7651', '#557b79', '#7fb7b0', '#c67517', '#14766f', '#6b8e7d', '#9bb7a8', '#a83d30'];
+  let topbarGlassPromise = null;
+  let topbarGlassWatcherBound = false;
+  let glassSelectDocBound = false;
 
   init();
 
   async function init() {
+    initTopbarGlassWatcher();
     render();
     await hydrateBaseData();
     await hydratePageData();
@@ -296,6 +300,116 @@
     bindEvents();
   }
 
+  // =============================================
+  // 顶部导航液态玻璃（.topbar-inner / .nav-inner，桌面端生效）
+  // =============================================
+  function ensureLiquidGlassAssets() {
+    if (window.LiquidGlass && typeof window.LiquidGlass.createLiquidGlass === 'function') {
+      return Promise.resolve(window.LiquidGlass);
+    }
+    if (topbarGlassPromise) return topbarGlassPromise;
+    topbarGlassPromise = new Promise((resolve, reject) => {
+      if (!document.querySelector('link[data-liquid-glass-css]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'css/vendor/liquid-glass.css?v=1.2.0';
+        link.setAttribute('data-liquid-glass-css', '1');
+        document.head.appendChild(link);
+      }
+      const existing = document.querySelector('script[data-liquid-glass-js]');
+      if (existing) {
+        if (window.LiquidGlass) return resolve(window.LiquidGlass);
+        existing.addEventListener('load', () => resolve(window.LiquidGlass));
+        existing.addEventListener('error', () => reject(new Error('liquid glass load failed')));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'js/vendor/liquid-glass.umd.min.js?v=1.2.0';
+      script.async = true;
+      script.setAttribute('data-liquid-glass-js', '1');
+      script.onload = () => resolve(window.LiquidGlass);
+      script.onerror = () => { topbarGlassPromise = null; reject(new Error('liquid glass load failed')); };
+      document.head.appendChild(script);
+    });
+    return topbarGlassPromise;
+  }
+
+  function clearGlassElement(el) {
+    if (!el) return;
+    el.removeAttribute('data-lg-applied');
+    el.querySelectorAll('.lg-inner, .lg-clone').forEach((node) => node.remove());
+    Array.from(el.children).forEach((node) => {
+      if (node.tagName && node.tagName.toLowerCase() === 'svg' && node.getAttribute('aria-hidden') === 'true' && !node.getAttribute('class')) node.remove();
+    });
+  }
+
+  function applyTopbarLiquidGlass() {
+    const glassEls = document.querySelectorAll('.topbar-inner, .nav-inner, .search-toolbar, .formula-toolbar, .view-switch, .view-switch-thumb');
+    if (!glassEls.length) return;
+    ensureLiquidGlassAssets().then((lib) => {
+      if (!lib || typeof lib.createLiquidGlass !== 'function') return;
+      const isDesktop = !window.matchMedia || window.matchMedia('(min-width: 769px)').matches;
+      // 先启用玻璃布局样式，再测量尺寸生成位移图
+      document.documentElement.classList.add('topbar-liquid-glass');
+
+      if (!isDesktop) {
+        // 手机端只给悬浮的 topbar-inner / 视图切换做液态玻璃；抽屉导航 / 筛选工具栏保持普通样式
+        document.querySelectorAll('.nav-inner[data-lg-applied="1"], .search-toolbar[data-lg-applied="1"], .formula-toolbar[data-lg-applied="1"]').forEach(clearGlassElement);
+      }
+
+      const targets = [
+        { selector: '.topbar-inner', options: { bezelWidth: 18, glassThickness: 46, refractiveIndex: 1.45, blur: 0.28, saturation: 1.18, specularSlope: 0.72 }, fallbackRadius: 24 },
+        { selector: '.view-switch', options: { bezelWidth: 16, glassThickness: 42, refractiveIndex: 1.46, blur: 0.26, saturation: 1.2, specularSlope: 0.76 }, fallbackRadius: 28 },
+        { selector: '.view-switch-thumb', options: { bezelWidth: 14, glassThickness: 36, refractiveIndex: 1.46, blur: 0.26, saturation: 1.2, specularSlope: 0.78 }, fallbackRadius: 22 }
+      ];
+      if (isDesktop) {
+        targets.push(
+          { selector: '.nav-inner', options: { bezelWidth: 16, glassThickness: 38, refractiveIndex: 1.42, blur: 0.26, saturation: 1.18, specularSlope: 0.72 }, fallbackRadius: 24 },
+          { selector: '.search-toolbar', options: { bezelWidth: 22, glassThickness: 56, refractiveIndex: 1.5, blur: 0.26, saturation: 1.2, specularSlope: 0.78 }, fixedRadius: 8, fallbackRadius: 8 },
+          { selector: '.formula-toolbar', options: { bezelWidth: 22, glassThickness: 56, refractiveIndex: 1.5, blur: 0.26, saturation: 1.2, specularSlope: 0.78 }, fixedRadius: 8, fallbackRadius: 8 }
+        );
+      }
+      let appliedCount = 0;
+      targets.forEach((target) => {
+        document.querySelectorAll(target.selector).forEach((el) => {
+          if (el.getAttribute('data-lg-applied') === '1') { appliedCount += 1; return; }
+          try {
+            const rect = el.getBoundingClientRect();
+            if (rect.width < 8 || rect.height < 8) return;
+            const computedRadius = parseFloat(window.getComputedStyle(el).borderTopLeftRadius || '');
+            let radius = target.fixedRadius
+              ? target.fixedRadius
+              : (Number.isFinite(computedRadius) && computedRadius > 0
+                ? Math.min(999, Math.round(computedRadius))
+                : Math.round((rect.height || target.fallbackRadius * 2) / 2));
+            radius = Math.max(8, Math.min(radius, Math.round(rect.height / 2)));
+            lib.createLiquidGlass(el, Object.assign({ radius }, target.options));
+            const inner = el.querySelector('.lg-inner');
+            const filter = inner ? (inner.style.backdropFilter || inner.style.webkitBackdropFilter || '') : '';
+            if (inner && filter.indexOf('url(') !== -1) {
+              el.setAttribute('data-lg-applied', '1');
+              appliedCount += 1;
+            } else {
+              clearGlassElement(el);
+            }
+          } catch (e) { /* ignore */ }
+        });
+      });
+      if (!appliedCount) document.documentElement.classList.remove('topbar-liquid-glass');
+    }).catch(() => {
+      document.documentElement.classList.remove('topbar-liquid-glass');
+    });
+  }
+
+  function initTopbarGlassWatcher() {
+    if (topbarGlassWatcherBound || !window.matchMedia) return;
+    topbarGlassWatcherBound = true;
+    const mq = window.matchMedia('(min-width: 769px)');
+    const onChange = () => { applyTopbarLiquidGlass(); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+
   function renderTopbar() {
     const isAuthenticated = Boolean(localStorage.getItem('authToken') || localStorage.getItem('token'));
     const userName = isAuthenticated ? getStoredUserName() : '';
@@ -477,6 +591,37 @@
     `;
   }
 
+  function renderGlassSelect(config) {
+    const selectId = config.selectId;
+    const valueId = `${selectId}Value`;
+    const listId = `${selectId}List`;
+    const options = config.options || [];
+    const selected = config.selected;
+    const items = options.map((item, index) => {
+      const isSelected = item === selected;
+      return `<li class="glass-select-option${isSelected ? ' is-selected' : ''}" role="option" id="${listId}-opt-${index}" data-value="${escapeAttr(item)}" aria-selected="${isSelected ? 'true' : 'false'}">
+                <span class="glass-select-label">${escapeHtml(item)}</span>
+                <span class="glass-select-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+              </li>`;
+    }).join('');
+    return `
+          <div class="field">
+            <label id="${selectId}Label">${escapeHtml(config.labelText)}</label>
+            <div class="glass-select" data-glass-select>
+              <select class="${config.selectClass} glass-select-native" id="${selectId}" tabindex="-1" aria-hidden="true">${renderOptions(options, selected)}</select>
+              <button type="button" class="glass-select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="${listId}" aria-labelledby="${selectId}Label ${valueId}">
+                <span class="glass-select-value" id="${valueId}">${escapeHtml(selected)}</span>
+                <span class="glass-select-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+              </button>
+              <div class="glass-select-menu" id="${listId}" hidden>
+                <div class="glass-select-scroll">
+                  <ul class="glass-select-list" role="listbox" aria-labelledby="${selectId}Label" tabindex="-1">${items}</ul>
+                </div>
+              </div>
+            </div>
+          </div>`;
+  }
+
   function renderSearch() {
     return `
       <section class="section">
@@ -487,19 +632,13 @@
           </div>
           ${state.herbs[0] ? `<a class="link-btn" href="herb-detail.html?id=${encodeURIComponent(state.herbs[0].id)}&herb=${encodeURIComponent(state.herbs[0].name)}">打开首条详情</a>` : ''}
         </div>
-        <div class="toolbar">
+        <div class="toolbar search-toolbar">
           <div class="field">
             <label for="searchTerm">药材名称</label>
             <input class="input js-search-term" id="searchTerm" value="${escapeAttr(state.searchTerm)}" placeholder="输入名称、拼音、别名或功效">
           </div>
-          <div class="field">
-            <label for="categoryFilter">分类</label>
-            <select class="select js-search-category" id="categoryFilter">${renderOptions(['全部', ...state.categories.map((item) => item.name)], state.category)}</select>
-          </div>
-          <div class="field">
-            <label for="regionFilter">产地</label>
-            <select class="select js-search-region" id="regionFilter">${renderOptions(['全部', ...state.regions.map((item) => item.name)], state.region)}</select>
-          </div>
+          ${renderGlassSelect({ selectId: 'categoryFilter', selectClass: 'js-search-category', labelText: '分类', options: ['全部', ...state.categories.map((item) => item.name)], selected: state.category })}
+          ${renderGlassSelect({ selectId: 'regionFilter', selectClass: 'js-search-region', labelText: '产地', options: ['全部', ...state.regions.map((item) => item.name)], selected: state.region })}
           <button class="btn btn-secondary" id="resetSearch"><i class="fa-solid fa-rotate-left"></i> 重置</button>
         </div>
         <div class="js-search-results">
@@ -700,10 +839,17 @@
             <h2 class="section-title">知识图谱</h2>
             <p class="section-note">${sectionNote}</p>
           </div>
-          <div class="view-switch" role="group" aria-label="视图切换">
+          <div class="view-switch-wrap">
             ${fromQa ? '<a class="btn btn-secondary" href="qa.html"><i class="fa-solid fa-arrow-left"></i> 返回 AI 问答</a>' : ''}
-            <button type="button" class="btn ${state.mapMode ? 'btn-secondary' : 'btn-primary'} js-graph-view-btn" data-view="graph">图谱视图</button>
-            <button type="button" class="btn ${state.mapMode ? 'btn-primary' : 'btn-secondary'} js-map-view-btn" data-view="map">地图视图</button>
+            <div class="view-switch${state.mapMode ? ' is-second' : ''}" role="group" aria-label="视图切换">
+              <span class="view-switch-thumb" aria-hidden="true"></span>
+              <button type="button" class="view-switch-btn js-graph-view-btn${state.mapMode ? '' : ' is-active'}" data-view="graph" aria-pressed="${state.mapMode ? 'false' : 'true'}">
+                <span class="view-switch-btn-text">图谱视图</span>
+              </button>
+              <button type="button" class="view-switch-btn js-map-view-btn${state.mapMode ? ' is-active' : ''}" data-view="map" aria-pressed="${state.mapMode ? 'true' : 'false'}">
+                <span class="view-switch-btn-text">地图视图</span>
+              </button>
+            </div>
           </div>
         </div>
         ${graphViewHtml}
@@ -764,9 +910,9 @@
     return `
       <section class="section">
         <div class="section-header"><div><h2 class="section-title">方剂库</h2><p class="section-note">浏览方剂名称、分类和来源，点击卡片查看详情。</p></div><a class="link-btn" href="qa.html">去 AI 问答</a></div>
-        <div class="toolbar">
+        <div class="toolbar formula-toolbar">
           <div class="field"><label for="formulaTerm">方剂名称</label><input class="input js-formula-term" id="formulaTerm" value="${escapeAttr(state.formulaTerm)}" placeholder="输入方剂名或组成药材"></div>
-          <div class="field"><label for="formulaCategory">分类</label><select class="select js-formula-category" id="formulaCategory">${renderOptions(['全部', ...new Set(state.formulas.map((item) => item.category).filter(Boolean))], state.formulaCategory)}</select></div>
+          ${renderGlassSelect({ selectId: 'formulaCategory', selectClass: 'js-formula-category', labelText: '分类', options: ['全部', ...new Set(state.formulas.map((item) => item.category).filter(Boolean))], selected: state.formulaCategory })}
           <button class="btn btn-secondary" id="resetFormula"><i class="fa-solid fa-rotate-left"></i> 重置</button>
         </div>
         <div class="formula-layout"><div class="formula-main"><div class="formula-card-grid js-formula-results">${renderFormulaResults()}</div></div></div>
@@ -815,6 +961,65 @@
     `;
   }
 
+  let navDrawerGlassTimer = 0;
+
+  function removeNavDrawerGlass(nav) {
+    if (!nav) return;
+    const handle = nav._lgDrawerHandle;
+    if (handle && typeof handle.destroy === 'function') {
+      try { handle.destroy(); } catch (e) { /* ignore */ }
+    }
+    nav._lgDrawerHandle = null;
+    nav.removeAttribute('data-lg-applied');
+    nav.querySelectorAll('.lg-inner, .lg-clone').forEach((node) => node.remove());
+    Array.from(nav.children).forEach((node) => {
+      if (node.tagName && node.tagName.toLowerCase() === 'svg' && node.getAttribute('aria-hidden') === 'true' && !node.getAttribute('class')) node.remove();
+    });
+  }
+
+  function applyNavDrawerGlass(nav) {
+    if (!nav || !nav.classList.contains('open')) return;
+    if (!window.matchMedia || window.matchMedia('(min-width: 769px)').matches) return;
+    if (nav.getAttribute('data-lg-applied') === '1') return;
+    ensureLiquidGlassAssets().then((lib) => {
+      if (!lib || typeof lib.createLiquidGlass !== 'function') return;
+      if (!nav.classList.contains('open')) return;
+      if (typeof lib.supportsBackdropFilter === 'function') {
+        let supported = false;
+        try { supported = Boolean(lib.supportsBackdropFilter()); } catch (e) { supported = false; }
+        if (!supported) return;
+      }
+      requestAnimationFrame(() => {
+        if (!nav.classList.contains('open') || nav.getAttribute('data-lg-applied') === '1') return;
+        const rect = nav.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8) return;
+        const cs = window.getComputedStyle(nav);
+        const fr = parseFloat(cs.borderTopLeftRadius || '');
+        const radius = Number.isFinite(fr) && fr > 0 ? Math.min(999, Math.round(fr)) : 28;
+        try {
+          const handle = lib.createLiquidGlass(nav, {
+            radius,
+            bezelWidth: 20,
+            glassThickness: 52,
+            refractiveIndex: 1.48,
+            blur: 0.30,
+            saturation: 1.2,
+            specularSlope: 0.78
+          });
+          const inner = nav.querySelector('.lg-inner');
+          const filter = inner ? (inner.style.backdropFilter || inner.style.webkitBackdropFilter || '') : '';
+          if (inner && filter.indexOf('url(') !== -1) {
+            nav._lgDrawerHandle = handle;
+            nav.setAttribute('data-lg-applied', '1');
+          } else {
+            try { if (handle && typeof handle.destroy === 'function') handle.destroy(); } catch (e2) { /* ignore */ }
+            nav.querySelectorAll('.lg-inner, .lg-clone').forEach((node) => node.remove());
+          }
+        } catch (e) { /* 保留 CSS 磨砂降级 */ }
+      });
+    }).catch(() => {});
+  }
+
   function bindNavToggle() {
     const toggle = document.querySelector('.nav-toggle');
     const nav = document.querySelector('.nav');
@@ -822,19 +1027,25 @@
     let overlay = null;
 
     function openNav() {
+      clearTimeout(navDrawerGlassTimer);
       nav.classList.add('open');
       toggle.setAttribute('aria-expanded', 'true');
       if (!overlay) {
         overlay = document.createElement('div');
         overlay.className = 'nav-overlay';
-        document.body.appendChild(overlay);
+        (nav.closest('.page-shell') || document.body).appendChild(overlay);
         overlay.addEventListener('click', closeNav);
       }
+      applyNavDrawerGlass(nav);
     }
     function closeNav() {
       nav.classList.remove('open');
       toggle.setAttribute('aria-expanded', 'false');
       if (overlay) { overlay.remove(); overlay = null; }
+      clearTimeout(navDrawerGlassTimer);
+      navDrawerGlassTimer = setTimeout(() => {
+        if (!nav.classList.contains('open')) removeNavDrawerGlass(nav);
+      }, 340);
     }
 
     toggle.addEventListener('click', () => {
@@ -1047,9 +1258,12 @@
     if (state.page === 'formula') bindFormula();
     if (state.page === 'recommendation') bindRecommendation();
     if (state.page === 'detail') bindDetailTools();
+    applyTopbarLiquidGlass();
+    if (window.NavIndicator && typeof window.NavIndicator.refresh === 'function') window.NavIndicator.refresh();
   }
 
   function bindSearch() {
+    initGlassSelects();
     const searchInput = document.querySelector('.js-search-term');
     const runSearch = async () => {
       resetHerbPagination();
@@ -1096,6 +1310,171 @@
       render();
     });
     bindHerbPager();
+  }
+
+  function initGlassSelects() {
+    const roots = document.querySelectorAll('.glass-select[data-glass-select]');
+    if (!roots.length) return;
+    if (!glassSelectDocBound) {
+      glassSelectDocBound = true;
+      document.addEventListener('pointerdown', (event) => {
+        document.querySelectorAll('.glass-select.is-open').forEach((root) => {
+          if (!root.contains(event.target)) closeGlassSelect(root, false);
+        });
+      }, true);
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const open = document.querySelector('.glass-select.is-open');
+        if (!open) return;
+        event.preventDefault();
+        closeGlassSelect(open, true);
+      });
+      window.addEventListener('resize', () => {
+        document.querySelectorAll('.glass-select.is-open').forEach((root) => closeGlassSelect(root, false));
+      });
+    }
+    roots.forEach((root) => bindGlassSelect(root));
+  }
+
+  function closeGlassSelect(root, focusTrigger) {
+    if (!root) return;
+    if (typeof root._closeGlassSelect === 'function') root._closeGlassSelect(Boolean(focusTrigger));
+  }
+
+  function bindGlassSelect(root) {
+    if (root.getAttribute('data-glass-ready') === '1') return;
+    const select = root.querySelector('.glass-select-native');
+    const trigger = root.querySelector('.glass-select-trigger');
+    const valueEl = root.querySelector('.glass-select-value');
+    const menu = root.querySelector('.glass-select-menu');
+    const list = root.querySelector('.glass-select-list');
+    if (!select || !trigger || !valueEl || !menu || !list) return;
+    root.setAttribute('data-glass-ready', '1');
+
+    let activeIndex = -1;
+    const getOptions = () => Array.from(list.querySelectorAll('.glass-select-option'));
+
+    const setActive = (index) => {
+      const items = getOptions();
+      items.forEach((item, i) => item.classList.toggle('is-active', i === index));
+      if (index >= 0 && items[index]) {
+        activeIndex = index;
+        trigger.setAttribute('aria-activedescendant', items[index].id);
+        if (typeof items[index].scrollIntoView === 'function') items[index].scrollIntoView({ block: 'nearest' });
+      } else {
+        activeIndex = -1;
+        trigger.removeAttribute('aria-activedescendant');
+      }
+    };
+
+    const openMenu = () => {
+      document.querySelectorAll('.glass-select.is-open').forEach((other) => {
+        if (other !== root) closeGlassSelect(other, false);
+      });
+      menu.hidden = false;
+      root.classList.add('is-open');
+      trigger.setAttribute('aria-expanded', 'true');
+      const items = getOptions();
+      const selectedIndex = items.findIndex((item) => item.getAttribute('data-value') === select.value);
+      setActive(selectedIndex >= 0 ? selectedIndex : 0);
+      applyGlassToDropdownMenu(menu);
+    };
+
+    const closeMenu = (focusTrigger) => {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      root.classList.remove('is-open');
+      trigger.setAttribute('aria-expanded', 'false');
+      setActive(-1);
+      if (focusTrigger) trigger.focus();
+    };
+
+    const chooseOption = (item) => {
+      const value = item.getAttribute('data-value');
+      if (value == null) return;
+      if (select.value === value) { closeMenu(true); return; }
+      select.value = value;
+      valueEl.textContent = value;
+      getOptions().forEach((optionEl) => {
+        const isSelected = optionEl.getAttribute('data-value') === value;
+        optionEl.classList.toggle('is-selected', isSelected);
+        optionEl.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      });
+      closeMenu(true);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    root._closeGlassSelect = closeMenu;
+
+    const labelEl = root.closest('.field') ? root.closest('.field').querySelector('label') : null;
+    labelEl?.addEventListener('click', () => trigger.focus());
+
+    trigger.addEventListener('click', () => { if (menu.hidden) openMenu(); else closeMenu(true); });
+    trigger.addEventListener('keydown', (event) => {
+      const key = event.key;
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        event.preventDefault();
+        if (menu.hidden) { openMenu(); return; }
+        const items = getOptions();
+        if (!items.length) return;
+        let next = activeIndex + (key === 'ArrowDown' ? 1 : -1);
+        if (next < 0) next = items.length - 1;
+        if (next >= items.length) next = 0;
+        setActive(next);
+      } else if (key === 'Home' || key === 'End') {
+        if (!menu.hidden) { event.preventDefault(); setActive(key === 'Home' ? 0 : getOptions().length - 1); }
+      } else if (key === 'Enter' || key === ' ') {
+        event.preventDefault();
+        if (menu.hidden) openMenu();
+        else if (activeIndex >= 0) { const item = getOptions()[activeIndex]; if (item) chooseOption(item); }
+      } else if (key === 'Tab') {
+        closeMenu(false);
+      }
+    });
+    menu.addEventListener('mousedown', (event) => event.preventDefault());
+    list.addEventListener('click', (event) => {
+      const item = event.target && event.target.closest ? event.target.closest('.glass-select-option') : null;
+      if (item) chooseOption(item);
+    });
+    list.addEventListener('mousemove', (event) => {
+      const item = event.target && event.target.closest ? event.target.closest('.glass-select-option') : null;
+      if (!item) return;
+      const index = getOptions().indexOf(item);
+      if (index >= 0 && index !== activeIndex) setActive(index);
+    });
+  }
+
+  function applyGlassToDropdownMenu(menu) {
+    if (!menu || menu.hidden || menu.getAttribute('data-lg-applied') === '1') return;
+    if (!window.matchMedia || !window.matchMedia('(min-width: 769px)').matches) return;
+    ensureLiquidGlassAssets().then((lib) => {
+      if (!lib || typeof lib.createLiquidGlass !== 'function') return;
+      if (menu.hidden || menu.getAttribute('data-lg-applied') === '1') return;
+      if (!window.matchMedia('(min-width: 769px)').matches) return;
+      requestAnimationFrame(() => {
+        if (menu.hidden || menu.getAttribute('data-lg-applied') === '1') return;
+        const rect = menu.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8) return;
+        try {
+          lib.createLiquidGlass(menu, {
+            bezelWidth: 18,
+            glassThickness: 46,
+            refractiveIndex: 1.46,
+            blur: 0.32,
+            saturation: 1.2,
+            specularSlope: 0.76,
+            radius: 22
+          });
+          const inner = menu.querySelector('.lg-inner');
+          const filter = inner ? (inner.style.backdropFilter || inner.style.webkitBackdropFilter || '') : '';
+          if (inner && filter.indexOf('url(') !== -1) {
+            menu.setAttribute('data-lg-applied', '1');
+          } else {
+            menu.querySelectorAll('.lg-inner, .lg-clone').forEach((node) => node.remove());
+          }
+        } catch (e) { /* 保留 CSS 毛玻璃降级 */ }
+      });
+    }).catch(() => {});
   }
 
   function bindHerbPager() {
@@ -1199,16 +1578,66 @@
     }, { passive: true });
   }
 
+  function switchGraphView(next, sourceButton) {
+    if (state.mapMode === next) return;
+    const section = document.querySelector('.graph-section');
+    const graphLayout = document.querySelector('.graph-layout');
+    const mapLayout = document.querySelector('.map-layout');
+    if (!section || !graphLayout || !mapLayout) {
+      state.mapMode = next;
+      render();
+      return;
+    }
+    state.mapMode = next;
+
+    section.querySelectorAll('.js-graph-view-btn, .js-map-view-btn').forEach((btn) => {
+      const active = (btn.dataset.view === 'map') === next;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+
+    const sw = section.querySelector('.view-switch');
+    if (sw) sw.classList.toggle('is-second', next);
+
+    const note = section.querySelector('.section-header .section-note');
+    if (note) {
+      note.textContent = next
+        ? '通过中国地图直观展示各省份中药材分布与产地关系。'
+        : '通过关系网络直观展示药材之间的关联结构。';
+    }
+
+    const showEl = next ? mapLayout : graphLayout;
+    const hideEl = next ? graphLayout : mapLayout;
+    const direction = next ? 'from-right' : 'from-left';
+
+    hideEl.classList.remove('view-enter', 'view-leave', 'from-left', 'from-right');
+    void hideEl.offsetWidth;
+    hideEl.classList.add('view-leave');
+
+    window.setTimeout(() => {
+      if (state.mapMode !== next) return;
+      hideEl.classList.remove('view-leave', 'view-enter', 'from-left', 'from-right');
+      hideEl.style.display = 'none';
+      showEl.classList.remove('view-leave', 'view-enter', 'from-left', 'from-right');
+      showEl.style.display = '';
+      void showEl.offsetWidth;
+      showEl.classList.add('view-enter', direction);
+      window.setTimeout(() => {
+        showEl.classList.remove('view-enter', 'from-left', 'from-right');
+      }, 480);
+      if (next && window.worldMapVisualization) {
+        window.worldMapVisualization.initialize();
+      }
+    }, 170);
+  }
+
   function bindGraph() {
     bindRegionPager();
     setupGraphTouchZoom();
     // —— 图谱 / 地图 视图切换 ——
     document.querySelectorAll('.js-graph-view-btn, .js-map-view-btn').forEach((button) => {
       button.addEventListener('click', () => {
-        const next = button.dataset.view === 'map';
-        if (state.mapMode === next) return;
-        state.mapMode = next;
-        render();
+        switchGraphView(button.dataset.view === 'map', button);
       });
     });
     document.querySelector('.js-map-panel-close')?.addEventListener('click', () => {
@@ -1360,6 +1789,7 @@
   }
 
   function bindFormula() {
+    initGlassSelects();
     const formulaInput = document.querySelector('.js-formula-term');
     formulaInput?.addEventListener('compositionstart', () => {
       state.formulaComposing = true;

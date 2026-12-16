@@ -10,7 +10,17 @@
     <link rel="stylesheet" href="css/common.css">
     <link rel="stylesheet" href="css/herb-app.css">
     <link rel="stylesheet" href="css/vendor/liquid-glass.css?v=1.2.0">
-    <link rel="stylesheet" href="css/qa.css?v=20261214stylekit14">
+    <link rel="stylesheet" href="css/qa.css?v=20261216glass6">
+    <script>
+      (function () {
+        try {
+          var probe = document.createElement("div");
+          probe.style.backdropFilter = "url(#lg-probe)";
+          if (!window.chrome || probe.style.backdropFilter.indexOf("url") === -1) return;
+          document.documentElement.classList.add("topbar-liquid-glass");
+        } catch (e) {}
+      })();
+    </script>
 </head>
 <body class="qa-page">
     <div class="page-shell">
@@ -112,6 +122,7 @@
                     </div>
                 </div>
                 <div class="input-area qa-liquid-composer" id="qaComposer">
+                    <span class="qa-glass-sheen" aria-hidden="true"></span>
                     <div class="qa-attachment-tray" id="qaAttachmentTray" aria-live="polite" hidden></div>
                     <div class="qa-input-row">
                         <div class="qa-plus-wrap">
@@ -151,9 +162,13 @@
 
     <script src="js/vendor/highlight.min.js" defer></script>
     <script src="js/vendor/d3.v7.min.js" defer></script>
-    <script src="js/auth.js" defer></script>
+    <script src="js/auth.js?v=20261216auth2" defer></script>
+    <script src="js/topbar-glass.js?v=20261216glass4" defer></script>
+    <script src="js/nav-indicator.js?v=20261216nav4" defer></script>
+    <script src="js/glass-lens.js?v=20261216lens2" defer></script>
     <script src="js/common.js" defer></script>
     <script src="js/vendor/liquid-glass.umd.min.js?v=1.2.0" defer></script>
-    <script src="js/qa.js?v=20261214stylekit14" defer></script>
+    <script src="js/qa.js?v=20261216glass4" defer></script>
+  <script src="js/liquid-press.js?v=20261216press5" defer></script>
 </body>
 </html>

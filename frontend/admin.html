@@ -8,8 +8,18 @@
   <link rel="stylesheet" href="css/herb-app.css">
   <link rel="stylesheet" href="css/common.css">
   <link rel="stylesheet" href="css/profile.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261216b">
-  <link rel="stylesheet" href="css/admin-agent.css?v=20261216e">
+  <link rel="stylesheet" href="css/admin.css?v=20261216c">
+  <link rel="stylesheet" href="css/admin-agent.css?v=20261216h">
+    <script>
+      (function () {
+        try {
+          var probe = document.createElement("div");
+          probe.style.backdropFilter = "url(#lg-probe)";
+          if (!window.chrome || probe.style.backdropFilter.indexOf("url") === -1) return;
+          document.documentElement.classList.add("profile-header-liquid-glass");
+        } catch (e) {}
+      })();
+    </script>
 </head>
 <body class="profile-page admin-page">
   <a class="skip-link" href="#adminMain">跳到主内容</a>
@@ -218,6 +228,8 @@
     </section>
   </div>
 
+  <script src="js/topbar-glass.js?v=20261216glass4" defer></script>
+  <script src="js/liquid-press.js?v=20261216press5" defer></script>
   <script src="js/admin.js?v=20261216c"></script>
   <script src="js/admin-charts.js?v=20261216a"></script>
   <script src="js/admin-dashboard.js?v=20261216c"></script>

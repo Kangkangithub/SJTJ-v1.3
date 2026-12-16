@@ -1169,6 +1169,7 @@ function wireComposerAttachments() {
   function setMenu(open) {
     if (menu) menu.hidden = !open;
     if (attachBtn) attachBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) initAttachMenuGlass();
   }
 
   if (attachBtn && menu) {
@@ -1230,13 +1231,15 @@ function initLiquidGlassComponent() {
   if (!lib || typeof lib.createLiquidGlass !== "function") return;
   var composer = document.getElementById("qaComposer");
   if (!composer || composer.getAttribute("data-lg-applied") === "1") return;
-  var radius = window.matchMedia && window.matchMedia("(max-width: 720px)").matches ? 24 : 28;
+  var isMobileGlass = window.matchMedia && window.matchMedia("(max-width: 720px)").matches;
+  var rect = composer.getBoundingClientRect();
+  var radius = isMobileGlass ? 24 : Math.max(16, Math.min(32, Math.round((rect.height || 64) / 2)));
   try {
     window.LiquidGlass.createLiquidGlass("#qaComposer", {
       bezelWidth: 18,
-      glassThickness: 44,
+      glassThickness: 46,
       refractiveIndex: 1.45,
-      blur: 0.4,
+      blur: 0.28,
       saturation: 1.18,
       specularSlope: 0.72,
       radius: radius
@@ -1250,6 +1253,34 @@ function initLiquidGlassComponent() {
       inner.style.webkitBackdropFilter = "none";
     }
   } catch (e) {}
+}
+
+function initAttachMenuGlass() {
+  var lib = window.LiquidGlass;
+  var menu = document.getElementById("qaAttachMenu");
+  if (!lib || typeof lib.createLiquidGlass !== "function" || !menu) return;
+  if (menu.hidden || menu.getAttribute("data-lg-applied") === "1") return;
+  requestAnimationFrame(function() {
+    if (menu.hidden || menu.getAttribute("data-lg-applied") === "1") return;
+    try {
+      lib.createLiquidGlass(menu, {
+        bezelWidth: 14,
+        glassThickness: 34,
+        refractiveIndex: 1.42,
+        blur: 0.3,
+        saturation: 1.18,
+        specularSlope: 0.72,
+        radius: 20
+      });
+      var inner = menu.querySelector(".lg-inner");
+      var filter = inner ? (inner.style.backdropFilter || inner.style.webkitBackdropFilter || "") : "";
+      if (inner && filter.indexOf("url(") !== -1) {
+        menu.setAttribute("data-lg-applied", "1");
+      } else {
+        menu.querySelectorAll(".lg-inner, .lg-clone, svg").forEach(function(node) { node.remove(); });
+      }
+    } catch (e) { /* ignore */ }
+  });
 }
 
 function wireComposerSheen() {
