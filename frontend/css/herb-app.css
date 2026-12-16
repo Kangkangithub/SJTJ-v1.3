@@ -1880,3 +1880,118 @@ video {
     transition: none !important;
   }
 }
+
+/* ============================================================
+   首页 · 药材数据看板（始终展开，随机展示）
+   ============================================================ */
+.home-dash { display: grid; gap: 16px; }
+
+.home-dash-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.home-dash-refresh {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-dash-refresh:hover { color: var(--primary); }
+.home-dash-refresh:disabled { opacity: 0.55; cursor: default; }
+
+.home-dash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.home-dash-stat .stat-value small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.home-dash-chart-card { display: grid; gap: 8px; }
+.home-dash-chart-head h3 { margin: 0 0 4px; font-size: 18px; }
+.home-dash-chart-head p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.home-dash-chart-canvas { width: 100%; height: 240px; }
+
+.home-dash-chart-fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.home-dash-empty,
+.home-dash-loading { color: var(--muted); text-align: center; padding: 26px 18px; }
+
+@media (max-width: 980px) {
+  .home-dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 360px) {
+  .home-dash-stats { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 720px) {
+  .home-dash-chart-canvas { height: 220px; }
+}
+
+/* ---------- 看板窗格图钉（固定显示） ---------- */
+.home-dash-stat,
+.home-dash-chart-card { position: relative; }
+
+.home-dash-stat { padding-right: 46px; }
+.home-dash-chart-card .home-dash-chart-head { padding-right: 34px; }
+
+.home-dash-pin {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.72;
+  z-index: 2;
+  transition: opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.home-dash-pin:hover {
+  opacity: 1;
+  color: var(--primary-dark);
+  background: var(--primary-soft);
+  transform: translateY(-1px);
+}
+
+.home-dash-pin.is-pinned {
+  opacity: 1;
+  color: #ffffff;
+  background: var(--primary);
+  border-color: transparent;
+  box-shadow: 0 3px 8px rgba(47, 118, 81, 0.28);
+}
+
+.home-dash-pin i {
+  transform: rotate(35deg);
+  transition: transform 0.16s ease;
+}
+
+.home-dash-pin.is-pinned i { transform: rotate(0deg); }
+
+.home-dash-stat.is-pinned,
+.home-dash-chart-card.is-pinned { border-color: rgba(47, 118, 81, 0.38); }

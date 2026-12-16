@@ -22,8 +22,12 @@ function updateUserStatusDisplay() {
     const avatarHtml = (typeof avatar === 'string' && avatar.indexOf('data:image/') === 0)
         ? '<img class="user-avatar-img" src="' + escapeHtml(avatar) + '" alt="用户头像">'
         : '<img class="user-avatar-img" src="assets/default-avatar.svg" alt="默认头像">';
+    const adminEntryHtml = userInfo.role === 'admin'
+        ? '<a href="admin.html" class="btn btn-secondary secondary admin-entry-btn" aria-label="进入后台管理">后台管理</a>'
+        : '';
     userStatusElement.innerHTML = `
         <a href="profile.html" class="btn btn-secondary secondary">${avatarHtml}<span>${escapeHtml(userName || '个人中心')}</span></a>
+        ${adminEntryHtml}
     `;
 }
 

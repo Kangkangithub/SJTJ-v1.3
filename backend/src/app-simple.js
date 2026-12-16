@@ -194,8 +194,10 @@ class SimpleApp {
     this.app.use('/api/conversations', conversationsRoutes);
     this.app.use('/api/ai-gateway', require('./routes/ai-gateway'));
     this.app.use('/api/ai-engine', require('./routes/ai-engine')); // 6合1 AI 引擎
+    this.app.use('/api/admin-agent', require('./routes/admin-agent')); // 管理员 AI 助手（仅管理员）
     this.app.use('/api/mock', require('./routes/mock'));
     this.app.use('/api/analytics', require('./routes/analytics'));
+    this.app.use('/api/stats', require('./routes/stats-public')); // 公开统计（首页看板）
 
     // 手动清缓存（管理员用）
     this.app.post('/api/cache/clear', (req, res) => {
@@ -349,6 +351,7 @@ class SimpleApp {
         logger.info(`前端入口: http://127.0.0.1:${port}/index.html`);
         this.warmupKnowledgeGraphCache();
         this.warmupEmbeddings();
+        this.warmupAdminStats();
       });
 
       return this.server;
@@ -369,6 +372,21 @@ class SimpleApp {
         logger.warn('知识图谱缓存预热失败:', error.message);
       }
     }, 1000);
+  }
+
+  // 预热管理员统计缓存（看板 / AI 统计回答秒开）
+  warmupAdminStats() {
+    setTimeout(async () => {
+      try {
+        const stats = require('./services/herbStatsService');
+        if (!stats || typeof stats.warmup !== 'function') return;
+        const startedAt = Date.now();
+        await stats.warmup();
+        logger.info(`管理统计缓存预热完成，用时 ${Date.now() - startedAt}ms`);
+      } catch (error) {
+        logger.warn('管理统计缓存预热失败:', error.message);
+      }
+    }, 1500);
   }
 
   // 预热语义检索向量（增量 diff：只算缺失/变化的药材，重启不重算）

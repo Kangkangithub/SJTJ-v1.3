@@ -11,6 +11,48 @@ const embeddingService = require("../services/embeddingService");
 const herbsRoutes = require("./herbs");
 const databaseManager = require("../config/database-simple");
 const router = express.Router();
+const { authenticateToken, requireAdmin } = require("../middleware/auth");
+const requireAdminWrite = [authenticateToken, requireAdmin];
+const multer = require("multer");
+const adminMediaService = require("../services/adminMediaService");
+const herbAdminService = require("../services/herbAdminService");
+
+const MAX_MEDIA_SIZE = Number(process.env.ADMIN_MEDIA_MAX_SIZE || 100 * 1024 * 1024);
+
+const herbMediaUpload = multer({
+  storage: multer.diskStorage({
+    destination(req, file, cb) { cb(null, adminMediaService.getTempDir()); },
+    filename(req, file, cb) {
+      const ext = require("path").extname(file.originalname || "").toLowerCase().slice(0, 10);
+      cb(null, "tmp-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10) + ext);
+    }
+  }),
+  limits: { fileSize: MAX_MEDIA_SIZE, files: 1 },
+  fileFilter(req, file, cb) {
+    const detected = adminMediaService.detectKind(file.originalname, file.mimetype);
+    if (!detected) {
+      const err = new Error("仅支持视频（mp4/webm/mov）或图片（png/jpg/jpeg/webp/gif）文件");
+      err.status = 400;
+      return cb(err);
+    }
+    cb(null, true);
+  }
+});
+
+async function herbExistsAnywhere(name) {
+  const herbName = String(name || "").trim();
+  if (!herbName) return false;
+  try {
+    const db = databaseManager.getDatabase();
+    const row = await sqliteGet(db, "SELECT 1 AS ok FROM herbs WHERE name = ? LIMIT 1", [herbName]);
+    if (row) return true;
+  } catch (e) { /* ignore */ }
+  try {
+    const detail = await herbAdminService.getHerbDetail(herbName);
+    if (detail) return true;
+  } catch (e) { /* ignore */ }
+  return false;
+}
 
 // ==================== 辅助函数 ====================
 
@@ -312,11 +354,8 @@ async function syncHerbFromNeo4j(name) {
   };
 }
 
-router.post("/sync-sqlite", async (req, res) => {
+router.post("/sync-sqlite", requireAdminWrite, async (req, res) => {
   try {
-    if (req.headers["x-admin-user"] !== "JunkangShen") {
-      return res.status(403).json({ success: false, message: "无权限执行同步" });
-    }
     const names = Array.isArray(req.body.names) ? req.body.names.filter(Boolean) : [];
     if (!names.length) {
       return res.status(400).json({ success: false, message: "请提供 names 数组" });
@@ -341,7 +380,7 @@ router.post("/sync-sqlite", async (req, res) => {
  * POST /api/herbs-manage
  * @description 新增药材（事务内 MERGE 关系节点）
  */
-router.post("/", async (req, res) => {
+router.post("/", requireAdminWrite, async (req, res) => {
   const session = neo4jManager.getSession();
   const tx = session.beginTransaction();
   try {
@@ -466,7 +505,7 @@ router.post("/", async (req, res) => {
  * PUT /api/herbs-manage/:name
  * @description 更新药材（事务：删除旧关系 + 更新属性 + 重建关系）
  */
-router.put("/:name", async (req, res) => {
+router.put("/:name", requireAdminWrite, async (req, res) => {
   const session = neo4jManager.getSession();
   const tx = session.beginTransaction();
   try {
@@ -609,7 +648,7 @@ router.put("/:name", async (req, res) => {
  * DELETE /api/herbs-manage/:name
  * @description 删除药材（先检查是否被方剂引用）
  */
-router.delete("/:name", async (req, res) => {
+router.delete("/:name", requireAdminWrite, async (req, res) => {
   const session = neo4jManager.getSession();
   try {
     const herbName = decodeURIComponent(req.params.name);
@@ -808,5 +847,102 @@ function formatRelType(type) {
   };
   return map[type] || type;
 }
+
+// =============================================
+// 药材多媒体素材（图片 uploads/herbs/<药材名>.<ext>、视频 uploads/videos/<药材名>.<ext>）
+// =============================================
+
+// GET /api/herbs-manage/:name/media —— 查看某药材的图片/视频素材
+router.get("/:name/media", async (req, res) => {
+  try {
+    const herbName = decodeURIComponent(req.params.name || "");
+    if (!herbName) return res.status(400).json({ success: false, message: "缺少药材名称" });
+    const media = adminMediaService.describeHerbMedia(herbName);
+    res.json({ success: true, data: Object.assign({ herbName }, media) });
+  } catch (error) {
+    console.error("[herbs-manage] media list error:", error);
+    res.status(500).json({ success: false, message: "读取素材失败：" + error.message });
+  }
+});
+
+// POST /api/herbs-manage/:name/media —— 上传并替换某药材的图片/视频素材（管理员）
+router.post("/:name/media", requireAdminWrite, (req, res) => {
+  herbMediaUpload.single("file")(req, res, async (err) => {
+    if (err) {
+      if (err.code === "LIMIT_FILE_SIZE") {
+        return res.status(413).json({ success: false, message: "文件过大，视频/图片不能超过 " + Math.round(MAX_MEDIA_SIZE / 1024 / 1024) + "MB" });
+      }
+      return res.status(400).json({ success: false, message: err.message || "上传失败" });
+    }
+    try {
+      const herbName = decodeURIComponent(req.params.name || "");
+      if (!req.file) return res.status(400).json({ success: false, message: "请选择要上传的图片或视频文件" });
+      if (!(await herbExistsAnywhere(herbName))) {
+        try { require("fs").unlinkSync(req.file.path); } catch (e) { /* ignore */ }
+        return res.status(404).json({ success: false, message: "药材不存在" });
+      }
+      const detected = adminMediaService.detectKind(req.file.originalname, req.file.mimetype);
+      if (!detected) {
+        try { require("fs").unlinkSync(req.file.path); } catch (e) { /* ignore */ }
+        return res.status(400).json({ success: false, message: "仅支持视频（mp4/webm/mov）或图片（png/jpg/jpeg/webp/gif）文件" });
+      }
+      const result = await adminMediaService.importMedia({
+        herbName, kind: detected.kind, ext: detected.ext,
+        storedPath: req.file.path, originalName: req.file.originalname,
+        size: req.file.size, mime: req.file.mimetype
+      });
+      if (!result.ok) {
+        try { require("fs").unlinkSync(req.file.path); } catch (e) { /* ignore */ }
+        return res.status(400).json({ success: false, message: result.message });
+      }
+      let auditId = null;
+      try {
+        auditId = await herbAdminService.recordAudit({
+          user: { userId: req.user && (req.user.userId || req.user.id), username: req.user && req.user.username },
+          action: "media", herbName, before: result.before, after: result.after, sources: [],
+          summary: "上传药材【" + herbName + "】的" + (detected.kind === "video" ? "视频" : "图片") + "素材：" + result.targetFile
+        });
+      } catch (e) { /* 审计失败不影响上传 */ }
+      if (herbsRoutes.clearRouteCache) herbsRoutes.clearRouteCache();
+      try { require("../services/herbStatsService").invalidateCache(); } catch (e) { /* ignore */ }
+      const media = adminMediaService.describeHerbMedia(herbName);
+      res.json({
+        success: true,
+        message: "素材上传成功：" + result.targetFile,
+        data: Object.assign({ herbName, kind: detected.kind, file: result.targetFile, auditId }, media)
+      });
+    } catch (error) {
+      console.error("[herbs-manage] media upload error:", error);
+      if (req.file && req.file.path) { try { require("fs").unlinkSync(req.file.path); } catch (e) { /* ignore */ } }
+      res.status(500).json({ success: false, message: "上传素材失败：" + error.message });
+    }
+  });
+});
+
+// DELETE /api/herbs-manage/:name/media/:kind/:filename —— 删除某药材的图片/视频素材（管理员，可撤销）
+router.delete("/:name/media/:kind/:filename", requireAdminWrite, async (req, res) => {
+  try {
+    const herbName = decodeURIComponent(req.params.name || "");
+    const kind = String(req.params.kind || "");
+    const filename = decodeURIComponent(req.params.filename || "");
+    const result = await adminMediaService.removeMedia({ herbName, kind, filename });
+    if (!result.ok) return res.status(404).json({ success: false, message: result.message });
+    let auditId = null;
+    try {
+      auditId = await herbAdminService.recordAudit({
+        user: { userId: req.user && (req.user.userId || req.user.id), username: req.user && req.user.username },
+        action: "media", herbName, before: result.before, after: result.after, sources: [],
+        summary: "删除药材【" + herbName + "】的" + (kind === "video" ? "视频" : "图片") + "素材：" + filename
+      });
+    } catch (e) { /* ignore */ }
+    if (herbsRoutes.clearRouteCache) herbsRoutes.clearRouteCache();
+    try { require("../services/herbStatsService").invalidateCache(); } catch (e) { /* ignore */ }
+    const media = adminMediaService.describeHerbMedia(herbName);
+    res.json({ success: true, message: "素材已删除", data: Object.assign({ herbName, auditId }, media) });
+  } catch (error) {
+    console.error("[herbs-manage] media delete error:", error);
+    res.status(500).json({ success: false, message: "删除素材失败：" + error.message });
+  }
+});
 
 module.exports = router;

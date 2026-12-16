@@ -43,6 +43,7 @@
     categories: [],
     regions: [],
     stats: normalizeStats({}),
+    homeDashboard: null,
     graph: null,
     graphError: false,
     mapMode: false,
@@ -63,6 +64,10 @@
   let searchTimer = null;
   let requestVersion = 0;
   let heroCarouselTimer = null;
+  let homeEchartsPromise = null;
+  let homeChartInstances = [];
+  let homeChartResizeBound = false;
+  const HOME_CHART_PALETTE = ['#2f7651', '#557b79', '#7fb7b0', '#c67517', '#14766f', '#6b8e7d', '#9bb7a8', '#a83d30'];
 
   init();
 
@@ -99,7 +104,7 @@
 
   async function hydratePageData() {
     if (state.page === 'home') {
-      await loadHerbs({ limit: 24, imageLimit: 4 });
+      await Promise.allSettled([loadHerbs({ limit: 24, imageLimit: 4 }), loadHomeDashboard()]);
       return;
     }
     if (state.page === 'search') {
@@ -316,6 +321,7 @@
           </a>
           <div class="user-entry">
             <a class="btn ${isAuthenticated ? 'btn-secondary' : 'btn-primary'}" href="${isAuthenticated ? 'profile.html' : 'login-glass.html'}" aria-label="${isAuthenticated ? '打开个人中心' : '登录'}">${isAuthenticated ? userAvatarHtml : '<i class="fa-solid fa-right-to-bracket"></i>'} ${isAuthenticated ? escapeHtml(userLabel) : '登录'}</a>
+            ${isAuthenticated && userInfo.role === 'admin' ? '<a class="btn btn-secondary admin-entry-btn" href="admin.html" aria-label="进入后台管理">后台管理</a>' : ''}
           </div>
         </div>
         <nav class="nav">
@@ -428,16 +434,19 @@
           ${renderQuickEntry('formula-library.html', 'fa-book-medical', '方剂库', '浏览方剂组成和来源信息。')}
         </div>
       </section>
-      <section class="section">
+      <section class="section" id="homeDashboardSection">
         <div class="section-header">
           <div>
-            <h2 class="section-title">药材分类分布</h2>
-            <p class="section-note">查看当前药材库中主要分类的收录数量。</p>
+            <h2 class="section-title">药材数据看板</h2>
+            <p class="section-note">随机展示当前药材库的收录概况与分布图表。</p>
           </div>
-          <a class="link-btn" href="herb-search.html">查看全部药材</a>
+          <div class="home-dash-actions">
+            <button type="button" class="link-btn home-dash-refresh" id="homeDashboardRefresh"><i class="fa-solid fa-rotate" aria-hidden="true"></i> 换一批</button>
+            <a class="link-btn" href="herb-search.html">查看全部药材</a>
+          </div>
         </div>
-        <div class="grid grid-3">
-          ${state.stats.by_category.slice(0, 6).map(renderStatListCard).join('') || '<div class="empty-state">暂无分类统计。</div>'}
+        <div class="home-dash" id="homeDashboard">
+          ${renderHomeDashboardContent()}
         </div>
       </section>
       <section class="section">
@@ -1016,7 +1025,22 @@
 
   function bindEvents() {
     bindNavToggle();
-    if (state.page === 'home') initHeroCarousel();
+    if (state.page === 'home') {
+      initHeroCarousel();
+      initHomeDashboardCharts();
+      const dashRefresh = document.getElementById('homeDashboardRefresh');
+      if (dashRefresh) dashRefresh.addEventListener('click', refreshHomeDashboard);
+      const dashHolder = document.getElementById('homeDashboard');
+      if (dashHolder) {
+        dashHolder.addEventListener('click', (event) => {
+          const pinBtn = event.target.closest('.home-dash-pin');
+          if (pinBtn) {
+            event.preventDefault();
+            toggleHomeDashPin(pinBtn.getAttribute('data-pin-key'));
+          }
+        });
+      }
+    }
     if (state.page === 'search') bindSearch();
     if (state.page === 'graph') bindGraph();
     if (state.page === 'qa') bindQA();
@@ -1886,6 +1910,194 @@
   function renderInfoCard(title, text, className = '') {
     const extraClass = className ? ` ${escapeAttr(className)}` : '';
     return `<div class="card pad${extraClass}"><h3>${escapeHtml(title)}</h3><p>${escapeHtml(text || '暂无')}</p></div>`;
+  }
+
+  // =============================================
+  // 首页 · 药材数据看板（公开统计，始终展开，随机展示）
+  // =============================================
+  const HOME_DASH_PIN_STORAGE = 'homeDashboardPinned_v1';
+
+  function getHomeDashPinned() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(HOME_DASH_PIN_STORAGE) || '[]');
+      return Array.isArray(raw) ? raw.filter((k) => typeof k === 'string' && k).slice(0, 12) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveHomeDashPinned(list) {
+    try { localStorage.setItem(HOME_DASH_PIN_STORAGE, JSON.stringify(list.slice(0, 12))); } catch (e) { /* ignore */ }
+  }
+
+  function renderDashPinButton(key) {
+    if (!key) return '';
+    const pinned = getHomeDashPinned().includes(key);
+    return '<button type="button" class="home-dash-pin' + (pinned ? ' is-pinned' : '') + '" data-pin-key="' + escapeAttr(key) + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" title="' + (pinned ? '取消固定' : '固定该面板') + '" aria-label="' + (pinned ? '取消固定该面板' : '固定该面板') + '"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></button>';
+  }
+
+  function toggleHomeDashPin(key) {
+    if (!key) return;
+    const list = getHomeDashPinned();
+    const idx = list.indexOf(key);
+    if (idx >= 0) list.splice(idx, 1); else list.push(key);
+    saveHomeDashPinned(list);
+    document.querySelectorAll('.home-dash-pin').forEach((btn) => {
+      const pinned = list.includes(btn.getAttribute('data-pin-key'));
+      btn.classList.toggle('is-pinned', pinned);
+      btn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+      btn.title = pinned ? '取消固定' : '固定该面板';
+      btn.setAttribute('aria-label', pinned ? '取消固定该面板' : '固定该面板');
+      const card = btn.closest('.home-dash-stat, .home-dash-chart-card');
+      if (card) card.classList.toggle('is-pinned', pinned);
+    });
+  }
+
+  async function loadHomeDashboard() {
+    try {
+      const pinned = getHomeDashPinned();
+      const pinnedQs = pinned.length ? '&pinned=' + encodeURIComponent(pinned.join(',')) : '';
+      const response = await apiGet('/api/stats/dashboard?_=' + Date.now() + pinnedQs);
+      state.homeDashboard = unwrap(response) || null;
+    } catch (error) {
+      /* 保留旧数据或回退分类卡片 */
+    }
+  }
+
+  async function refreshHomeDashboard() {
+    const btn = document.getElementById('homeDashboardRefresh');
+    const target = document.getElementById('homeDashboard');
+    if (btn) btn.disabled = true;
+    if (target) target.innerHTML = '<div class="card pad home-dash-loading">正在换一批统计…</div>';
+    await loadHomeDashboard();
+    const holder = document.getElementById('homeDashboard');
+    if (holder) {
+      holder.innerHTML = renderHomeDashboardContent();
+      initHomeDashboardCharts();
+    }
+    if (btn) btn.disabled = false;
+  }
+
+  function renderHomeDashboardContent() {
+    const data = state.homeDashboard;
+    const charts = (data && Array.isArray(data.charts)) ? data.charts : [];
+    const stats = (data && Array.isArray(data.stats)) ? data.stats : [];
+    if (!stats.length && !charts.length) {
+      if (state.stats.by_category.length) {
+        return '<div class="grid grid-3">' + state.stats.by_category.slice(0, 6).map(renderStatListCard).join('') + '</div>';
+      }
+      return '<div class="card pad home-dash-empty">暂无统计数据。</div>';
+    }
+    const pinnedNow = getHomeDashPinned();
+    const statsHtml = stats.map((item) => (
+      '<div class="card stat-card home-dash-stat' + (pinnedNow.includes(item.key) ? ' is-pinned' : '') + '" data-panel-key="' + escapeAttr(item.key || '') + '">' +
+      renderDashPinButton(item.key) +
+      '<span class="stat-value">' + escapeHtml(item.value) + (item.unit ? '<small>' + escapeHtml(item.unit) + '</small>' : '') + '</span>' +
+      '<span class="stat-label">' + escapeHtml(item.label || '') + '</span>' +
+      '</div>'
+    )).join('');
+    const chartsHtml = charts.map((chart, index) => (
+      '<article class="card pad home-dash-chart-card' + (pinnedNow.includes(chart.key) ? ' is-pinned' : '') + '" data-panel-key="' + escapeAttr(chart.key || '') + '">' +
+      renderDashPinButton(chart.key) +
+      '<div class="home-dash-chart-head"><h3>' + escapeHtml(chart.title || '统计图表') + '</h3>' +
+      (chart.subtitle ? '<p>' + escapeHtml(chart.subtitle) + '</p>' : '') + '</div>' +
+      '<div class="home-dash-chart-canvas" data-dash-canvas="' + index + '" role="img" aria-label="' + escapeAttr(chart.title || '统计图表') + '"></div>' +
+      '</article>'
+    )).join('');
+    return (statsHtml ? '<div class="grid home-dash-stats">' + statsHtml + '</div>' : '') +
+      (chartsHtml ? '<div class="grid grid-2 home-dash-charts">' + chartsHtml + '</div>' : '');
+  }
+
+  function buildHomeChartOption(chart) {
+    const type = chart.type || 'bar';
+    if (type === 'pie') {
+      return {
+        color: HOME_CHART_PALETTE,
+        tooltip: { trigger: 'item', formatter: '{b}：{c}' + (chart.unit || '') + '（{d}%）' },
+        legend: { type: 'scroll', bottom: 0, textStyle: { color: '#627069', fontSize: 12 }, itemWidth: 10, itemHeight: 10 },
+        series: [{
+          type: 'pie', radius: ['42%', '66%'], center: ['50%', '42%'], avoidLabelOverlap: true,
+          itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 4 },
+          label: { color: '#33443d', fontSize: 12, formatter: '{b}\n{c}' },
+          labelLine: { length: 8, length2: 8 },
+          data: (chart.series && chart.series[0] && chart.series[0].data) || []
+        }]
+      };
+    }
+    if (type === 'line') {
+      return {
+        color: HOME_CHART_PALETTE,
+        tooltip: { trigger: 'axis' },
+        grid: { left: 8, right: 14, top: 16, bottom: 8, containLabel: true },
+        xAxis: { type: 'category', boundaryGap: false, data: chart.categories || [], axisLabel: { color: '#627069', fontSize: 12 }, axisTick: { show: false } },
+        yAxis: { type: 'value', splitLine: { lineStyle: { color: 'rgba(22,36,29,.08)' } }, axisLabel: { color: '#627069', fontSize: 12 } },
+        series: (chart.series || []).map((s) => ({ name: s.name || '数量', type: 'line', smooth: true, symbolSize: 6, areaStyle: { opacity: 0.12 }, data: s.data || [] }))
+      };
+    }
+    const categories = chart.categories || [];
+    return {
+      color: HOME_CHART_PALETTE,
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value) => value + (chart.unit || '') },
+      grid: { left: 8, right: 14, top: 16, bottom: 8, containLabel: true },
+      xAxis: {
+        type: 'category', data: categories,
+        axisLabel: { color: '#627069', fontSize: 12, interval: 0, rotate: categories.length > 6 ? 28 : 0 },
+        axisLine: { lineStyle: { color: 'rgba(22,36,29,.18)' } }, axisTick: { show: false }
+      },
+      yAxis: { type: 'value', splitLine: { lineStyle: { color: 'rgba(22,36,29,.08)' } }, axisLabel: { color: '#627069', fontSize: 12 } },
+      series: (chart.series || []).map((s, index) => ({
+        name: s.name || '数量', type: 'bar', barMaxWidth: 26,
+        itemStyle: { borderRadius: [6, 6, 0, 0], color: HOME_CHART_PALETTE[index % HOME_CHART_PALETTE.length] },
+        data: s.data || []
+      }))
+    };
+  }
+
+  function loadHomeEcharts() {
+    if (window.echarts) return Promise.resolve(window.echarts);
+    if (homeEchartsPromise) return homeEchartsPromise;
+    homeEchartsPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'js/vendor/echarts.min.js';
+      script.async = true;
+      script.onload = () => resolve(window.echarts);
+      script.onerror = () => { homeEchartsPromise = null; reject(new Error('ECharts load failed')); };
+      document.head.appendChild(script);
+    });
+    return homeEchartsPromise;
+  }
+
+  function disposeHomeCharts() {
+    homeChartInstances.forEach((inst) => { try { inst.dispose(); } catch (e) { /* ignore */ } });
+    homeChartInstances = [];
+  }
+
+  function initHomeDashboardCharts() {
+    if (state.page !== 'home') return;
+    disposeHomeCharts();
+    const charts = (state.homeDashboard && Array.isArray(state.homeDashboard.charts)) ? state.homeDashboard.charts : [];
+    const canvases = Array.from(document.querySelectorAll('[data-dash-canvas]'));
+    if (!charts.length || !canvases.length) return;
+    if (!homeChartResizeBound) {
+      homeChartResizeBound = true;
+      window.addEventListener('resize', () => {
+        homeChartInstances.forEach((inst) => { try { inst.resize(); } catch (e) { /* ignore */ } });
+      });
+    }
+    loadHomeEcharts().then((echarts) => {
+      canvases.forEach((el) => {
+        const idx = Number(el.getAttribute('data-dash-canvas'));
+        const chart = charts[idx];
+        if (!chart) return;
+        try {
+          const inst = echarts.init(el);
+          inst.setOption(buildHomeChartOption(chart));
+          homeChartInstances.push(inst);
+        } catch (e) { /* ignore */ }
+      });
+    }).catch(() => {
+      canvases.forEach((el) => { el.innerHTML = '<span class="home-dash-chart-fallback">图表加载失败</span>'; });
+    });
   }
 
   function renderStatListCard(item) {

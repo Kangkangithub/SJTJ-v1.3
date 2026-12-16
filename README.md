@@ -26,22 +26,27 @@
 <table>
   <tr>
     <td width="33%" align="center"><img src="pics/首页.png" alt="系统首页" width="100%"><br><sub>首页</sub></td>
+    <td width="33%" align="center"><img src="pics/主页药材数据看板.png" alt="首页药材数据看板" width="100%"><br><sub>首页 · 药材数据看板</sub></td>
     <td width="33%" align="center"><img src="pics/知识图谱页面.png" alt="D3 力导向知识图谱" width="100%"><br><sub>知识图谱</sub></td>
-    <td width="33%" align="center"><img src="pics/知识图谱地图页面.png" alt="中国地图产地分布" width="100%"><br><sub>地图视图</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="pics/知识图谱地图页面.png" alt="中国地图产地分布" width="100%"><br><sub>地图视图</sub></td>
     <td align="center"><img src="pics/药材查询页面.png" alt="药材查询列表" width="100%"><br><sub>药材查询</sub></td>
     <td align="center"><img src="pics/药材识别页面.png" alt="拍照识药" width="100%"><br><sub>拍照识药</sub></td>
-    <td align="center"><img src="pics/AI问答+药材信息.png" alt="AI 问答与药材详情面板" width="100%"><br><sub>AI 问答</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="pics/AI问答+药材信息.png" alt="AI 问答与药材详情面板" width="100%"><br><sub>AI 问答</sub></td>
+    <td align="center"><img src="pics/AI管理助手-数据查询.png" alt="管理员 AI 助手数据查询" width="100%"><br><sub>管理员 AI 助手 · 数据查询</sub></td>
+    <td align="center"><img src="pics/AI管理助手-统计分析.png" alt="管理员 AI 助手统计分析图表" width="100%"><br><sub>管理员 AI 助手 · 统计分析</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="pics/AI管理助手-数据导入.png" alt="管理员 AI 助手多媒体素材导入" width="100%"><br><sub>管理员 AI 助手 · 素材导入</sub></td>
     <td align="center"><img src="pics/方剂推荐和配伍检测页面.png" alt="方剂推荐与配伍检测" width="100%"><br><sub>方剂推荐与配伍检测</sub></td>
-    <td align="center"><img src="pics/管理员后台管理页面.png" alt="管理员后台" width="100%"><br><sub>管理员后台</sub></td>
     <td align="center"><img src="pics/个人中心页面.png" alt="个人中心" width="100%"><br><sub>个人中心</sub></td>
   </tr>
 </table>
 
-> 更多截图（知识图谱药材详情、方剂库等）见 [`pics/`](pics) 目录。
+> 更多截图（知识图谱药材详情、方剂库、管理员后台等）见 [`pics/`](pics) 目录。
 
 ---
 
@@ -54,9 +59,10 @@
 | 知识图谱 | D3.js 力导向图谱、中国地图产地分布、单味药材 1–2 跳关系详情 |
 | 智能问答 | Agent + Tool Calling（ReAct）自主编排、三路混合检索 + RRF、经典 RAG 兜底、思维链展示 |
 | 图片识药 | 问答输入区「＋」上传图片或拍照（最多 3 张），识图后定向匹配药材库；同药材合并回答，不同药材分图说明 |
-| 药材管理 | 增删改查、动态下拉选项、删除引用检查；写入 Neo4j 后自动同步 SQLite 与检索索引 |
+| 药材管理 | 增删改查、动态下拉选项、删除引用检查；编辑弹窗可上传/替换图片与视频素材；写入 Neo4j 后自动同步 SQLite 与检索索引 |
 | 方剂与安全 | 方剂库与智能推荐、十八反十九畏配伍检测、古籍知识抽取 |
-| 用户与运营 | 注册登录、对话历史、个人中心、管理员后台、访问统计（含深浅主题） |
+| 用户与运营 | 注册登录、对话历史、个人中心、管理员后台、访问统计（含深浅主题）；首页随机「药材数据看板」 |
+| 管理员 AI 助手 | 仅管理员：自然语言查询/新增/修改/删除药材、DeepSeek 联网补全资料、图片/视频素材导入、草稿确认写入双库、审计撤销、统计图表（CSV / PNG 导出）、对话历史与上下文 |
 
 ---
 
@@ -89,6 +95,23 @@ flowchart LR
 | `check_compatibility` | 十八反十九畏配伍冲突检测 |
 | `recognize_herb_image` | 调用视觉模型（DashScope `qwen3.5-omni-plus`）识别图片中的药材 |
 
+### 管理员 AI 助手（`admin.html`）
+
+管理员登录后可在「AI 管理助手」中用自然语言完成药材数据操作与统计分析；普通用户问答不加载任何写工具。
+
+| 工具 | 作用 |
+| --- | --- |
+| `find_herb` | 按药名 / 别名 / 拼音查重，并返回图片、视频素材有无 |
+| `web_lookup_herb` | 调用 DeepSeek Search API + Fetch API 联网检索并整理药材草稿（附来源与权威度） |
+| `propose_herb_change` | 生成新增 / 修改 / 删除草稿卡（字段预览、diff、将新建节点提示），管理员确认后才写入 Neo4j + SQLite |
+| `propose_herb_media_import` | 将上传的视频 / 图片导入给药材（替换前自动备份，可撤销） |
+| `query_stats` | 知识库统计：总览、分类 / 产地 / 归经 / 功效 / 性味分布、素材覆盖度、字段缺失体检，返回可渲染图表 |
+| `undo_last_herb_change` | 基于审计快照撤销最近一次新增 / 修改 / 删除 / 素材操作 |
+
+- **确认机制**：所有写操作先生成草稿卡，管理员点击「确认写入 / 确认导入」后执行；删除需输入完整药名，被方剂引用的药材禁止删除。
+- **历史与上下文**：对话持久化到 SQLite（`admin_agent_conversations` / `admin_agent_messages`），多轮追问结合上下文；刷新后恢复消息、图表与草稿卡片状态。
+- **图表卡片**：统计结果内嵌 ECharts 图表（KPI / 柱状 / 饼图 / 折线），支持查看数据表、导出 CSV、保存 PNG。
+- **首页数据看板**：公开接口 `GET /api/stats/dashboard` 随机展示 4 个 KPI + 2 张图表，支持「换一批」与图钉固定常显。
 ### 三路混合检索
 
 | 检索路 | 实现 | 说明 |
@@ -119,7 +142,7 @@ flowchart LR
 | 前端 | HTML / CSS / JavaScript、D3.js、ECharts |
 | 后端 | Node.js 18+、Express |
 | 数据 | Neo4j AuraDB（知识图谱）+ SQLite（用户、会话、向量缓存、统计与列表兜底） |
-| AI | DeepSeek（问答生成）、DashScope `text-embedding-v3`（向量）、`qwen3.5-omni-plus`（识图） |
+| AI | DeepSeek（问答生成 / Search API + Fetch API 联网补全）、DashScope `text-embedding-v3`（向量）、`qwen3.5-omni-plus`（识图） |
 | 部署 | Docker / Docker Compose、CloudBase 云托管、CFS 持久化 |
 
 ---
@@ -188,12 +211,14 @@ PORT=3001
 | --- | --- |
 | 认证 | `POST /api/auth/login` · `POST /api/auth/register` · `GET /api/auth/profile` |
 | 药材与方剂 | `GET /api/herbs` · `GET /api/herbs/search?q=` · `GET /api/herbs/:id` · `GET /api/formulas` |
-| 药材管理 | `GET/POST /api/herbs-manage` · `PUT/DELETE /api/herbs-manage/:name` · `POST /api/herbs-manage/sync-sqlite` |
+| 药材管理 | `GET/POST /api/herbs-manage` · `PUT/DELETE /api/herbs-manage/:name` · `GET/POST/DELETE /api/herbs-manage/:name/media` · `POST /api/herbs-manage/sync-sqlite` |
 | 知识图谱 | `GET /api/knowledge/graph-data` · `GET /api/knowledge/herb-details/:name` · `GET /api/knowledge/region-distribution` |
 | AI 引擎 | `POST /api/ai-engine/agent`（默认）· `POST /api/ai-engine/rag` · `POST /api/ai-engine/rag-stream` · `POST /api/ai-engine/attachments` · `POST /api/ai-engine/compatibility` |
 | 识图与媒体 | `POST /api/herb-recognition` · `GET /api/herb-images/:herbId` |
 | 会话与推荐 | `/api/conversations` · `GET /api/recommendations` · `/api/quiz` |
 | 访问统计 | `GET /api/analytics/overview` |
+| 管理员 AI 助手 | `POST /api/admin-agent/chat` · `/api/admin-agent/conversations` · `POST /api/admin-agent/actions/:id/confirm` · `GET /api/admin-agent/dashboard` · `POST /api/admin-agent/changes/:id/undo` |
+| 公开统计 | `GET /api/stats/dashboard`（首页随机数据看板） |
 
 完整接口文档见 [`backend/API.md`](backend/API.md)，或启动后访问 `/api` 查看接口总览。
 
@@ -209,8 +234,8 @@ Herb-v1.3/
 │  └─ assets/                 # 图片素材
 ├─ backend/
 │  ├─ src/app-simple.js       # 服务启动入口
-│  ├─ src/routes/             # 认证、药材、图谱、AI 引擎、识图、统计等 API
-│  ├─ src/services/           # Agent、工具集、混合检索、向量、RAG、视觉识别…
+│  ├─ src/routes/             # 认证、药材、图谱、AI 引擎、识图、管理员助手、统计等 API
+│  ├─ src/services/           # Agent、工具集、混合检索、向量、RAG、视觉识别、管理员 Agent / 统计服务…
 │  ├─ data/                   # SQLite 数据库（herb-knowledge.db）
 │  └─ uploads/                # 药材图片 / 视频资源
 ├─ docs/                      # 架构、检索、运维与教学文档

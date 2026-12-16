@@ -8,7 +8,8 @@
   <link rel="stylesheet" href="css/herb-app.css">
   <link rel="stylesheet" href="css/common.css">
   <link rel="stylesheet" href="css/profile.css">
-  <link rel="stylesheet" href="css/admin.css">
+  <link rel="stylesheet" href="css/admin.css?v=20261216b">
+  <link rel="stylesheet" href="css/admin-agent.css?v=20261216e">
 </head>
 <body class="profile-page admin-page">
   <a class="skip-link" href="#adminMain">跳到主内容</a>
@@ -42,6 +43,81 @@
         </div>
 
         <div id="adminMessage" class="profile-message" role="status" aria-live="polite"></div>
+
+        <section class="admin-card card admin-agent-card" id="adminAgentCard" aria-labelledby="adminAgentTitle">
+          <div class="admin-section-header admin-agent-head">
+            <div>
+              <h2 id="adminAgentTitle"><span class="admin-agent-title-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"/><path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9L19 14z"/><path d="M5 15l.7 1.6L7.3 17l-1.6.7L5 19.3l-.7-1.6L2.7 17l1.6-.4L5 15z"/></svg></span>AI 管理助手 <span class="admin-agent-badge">管理员专用</span></h2>
+              <p>用自然语言查询、新增、修改、删除药材。所有写操作都会先生成草稿，经你确认后才同时写入 Neo4j 与 SQLite。</p>
+            </div>
+            <button type="button" id="adminAgentNewBtn" class="btn secondary">＋ 新对话</button>
+          </div>
+
+          <div class="admin-agent-body">
+            <aside class="admin-agent-history" aria-label="历史对话">
+              <div class="admin-agent-history-title">历史对话</div>
+              <div id="adminAgentConvList" class="admin-agent-conv-list">加载中…</div>
+            </aside>
+            <div class="admin-agent-main">
+              <div id="adminAgentLog" class="admin-agent-log" role="log" aria-live="polite">
+                <div class="admin-agent-empty" id="adminAgentEmpty">
+                  <p class="admin-agent-empty-title">可以这样对我说：</p>
+                  <div class="admin-agent-suggestions">
+                    <button type="button" class="admin-agent-chip" data-agent-prompt="数据库里有没有人参？">数据库里有没有人参？</button>
+                    <button type="button" class="admin-agent-chip" data-agent-prompt="加入药材三七">加入药材三七</button>
+                    <button type="button" class="admin-agent-chip" data-agent-prompt="把药材三七的用法用量改为 3-9g，煎服">修改药材字段</button>
+                    <button type="button" class="admin-agent-chip" data-agent-prompt="删除药材三七">删除药材</button>
+                    <button type="button" class="admin-agent-chip" data-agent-prompt="撤销上一步操作">撤销上一步操作</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="admin-agent-quick" id="adminAgentQuick" aria-label="快捷分析">
+                <button type="button" class="admin-agent-quick-chip" data-agent-prompt="统计一下库里药材总览">药材总览</button>
+                <button type="button" class="admin-agent-quick-chip" data-agent-prompt="按分类统计药材分布">分类分布</button>
+                <button type="button" class="admin-agent-quick-chip" data-agent-prompt="按产地统计药材分布 TOP10">产地分布</button>
+                <button type="button" class="admin-agent-quick-chip" data-agent-prompt="归经分布排行 TOP10">归经排行</button>
+                <button type="button" class="admin-agent-quick-chip" data-agent-prompt="统计图片和视频素材覆盖度">多媒体覆盖</button>
+                <button type="button" class="admin-agent-quick-chip" data-agent-prompt="检查药材字段缺失情况">数据体检</button>
+              </div>
+
+              <div id="adminAgentMediaTray" class="admin-agent-media-tray" hidden></div>
+
+              <form id="adminAgentForm" class="admin-agent-composer" autocomplete="off">
+                <button type="button" id="adminAgentAttachBtn" class="admin-agent-attach-btn" title="上传视频或图片素材" aria-label="上传视频或图片素材">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.1l-8.9 8.9a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.4 8.4a1.9 1.9 0 0 1-2.7-2.7l7.8-7.8"/></svg>
+                </button>
+                <input type="file" id="adminAgentMediaInput" accept="video/mp4,video/webm,video/quicktime,image/png,image/jpeg,image/webp,image/gif" hidden>
+                <textarea id="adminAgentInput" class="admin-agent-input" rows="1" maxlength="1000" placeholder="输入指令，例如：加入药材三七 / 把三七的用法用量改为 3-9g / 删除药材三七 / 撤销上一步" aria-label="管理指令"></textarea>
+                <button type="submit" id="adminAgentSendBtn" class="btn btn-primary admin-agent-send">发送</button>
+              </form>
+            </div>
+          </div>
+
+          <details class="admin-agent-changes" id="adminAgentChanges">
+            <summary>最近修改记录（支持撤销）</summary>
+            <div id="adminAgentChangesList" class="admin-agent-changes-list">加载中…</div>
+          </details>
+        </section>
+
+        <details class="admin-card card admin-dashboard-card" id="adminDashboardCard" open>
+          <summary class="admin-dashboard-summary">
+            <div class="admin-dashboard-summary-main">
+              <h2 id="adminDashboardTitle">药材数据看板</h2>
+              <p>每次展开随机展示几项药材统计与图表</p>
+            </div>
+            <span class="admin-dashboard-summary-hint" id="adminDashboardHint">展开</span>
+          </summary>
+          <div class="admin-dashboard-body">
+            <div class="admin-dashboard-bar">
+              <span id="adminDashboardStatus">展开后加载…</span>
+              <span id="adminDashboardUpdated"></span>
+              <button type="button" id="adminDashboardRefresh" class="btn secondary">换一批</button>
+            </div>
+            <div id="adminDashboardStats" class="admin-dashboard-stats" aria-live="polite"></div>
+            <div id="adminDashboardCharts" class="admin-dashboard-charts"></div>
+          </div>
+        </details>
 
         <section class="admin-card card" aria-labelledby="herbManageTitle">
           <div class="admin-section-header">
@@ -105,6 +181,35 @@
         <label>功效 <textarea id="herbEfficacy" class="input" rows="3" maxlength="500"></textarea></label>
         <label>用法用量 <input id="herbUsage" class="input" maxlength="100"></label>
         <label>注意事项 <textarea id="herbCaution" class="input" rows="3" maxlength="500"></textarea></label>
+        <section class="admin-media-section" id="herbMediaSection" hidden>
+          <div class="admin-media-head">
+            <div>
+              <h3>多媒体素材</h3>
+              <p id="herbMediaHint">上传后保存为「药材名.扩展名」，AI 问答、药材详情和统计看板会直接使用；同类素材上传新文件会替换旧文件（可在最近修改记录中撤销）。</p>
+            </div>
+          </div>
+          <div class="admin-media-grid">
+            <div class="admin-media-col">
+              <div class="admin-media-col-head">
+                <span>图片素材</span>
+                <label class="btn secondary admin-media-upload-btn">上传图片
+                  <input type="file" id="herbImageUpload" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                </label>
+              </div>
+              <div id="herbImageList" class="admin-media-list"></div>
+            </div>
+            <div class="admin-media-col">
+              <div class="admin-media-col-head">
+                <span>视频素材</span>
+                <label class="btn secondary admin-media-upload-btn">上传视频
+                  <input type="file" id="herbVideoUpload" accept="video/mp4,video/webm,video/quicktime" hidden>
+                </label>
+              </div>
+              <div id="herbVideoList" class="admin-media-list"></div>
+            </div>
+          </div>
+          <div id="herbMediaStatus" class="admin-media-status" role="status" aria-live="polite"></div>
+        </section>
         <div class="admin-form-actions">
           <button type="submit" id="saveHerbBtn" class="btn btn-primary">保存</button>
           <button type="button" class="btn secondary" data-close-admin-modal>取消</button>
@@ -113,6 +218,9 @@
     </section>
   </div>
 
-  <script src="js/admin.js"></script>
+  <script src="js/admin.js?v=20261216c"></script>
+  <script src="js/admin-charts.js?v=20261216a"></script>
+  <script src="js/admin-dashboard.js?v=20261216c"></script>
+  <script src="js/admin-agent.js?v=20261216f"></script>
 </body>
 </html>
