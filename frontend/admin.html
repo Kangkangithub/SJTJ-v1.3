@@ -5,14 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>管理后台 - 神农AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="css/herb-app.css">
+  <link rel="stylesheet" href="css/herb-app.css?v=20261216search22">
   <link rel="stylesheet" href="css/common.css">
   <link rel="stylesheet" href="css/profile.css">
   <link rel="stylesheet" href="css/admin.css?v=20261216c">
-  <link rel="stylesheet" href="css/admin-agent.css?v=20261216h">
+  <link rel="stylesheet" href="css/admin-agent.css?v=20261216i">
     <script>
       (function () {
         try {
+          var saved = null;
+          try { saved = localStorage.getItem("herb_theme"); } catch (e) {}
+          var theme = (saved === "dark" || saved === "light") ? saved : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          document.documentElement.setAttribute("data-theme", theme);
           var probe = document.createElement("div");
           probe.style.backdropFilter = "url(#lg-probe)";
           if (!window.chrome || probe.style.backdropFilter.indexOf("url") === -1) return;

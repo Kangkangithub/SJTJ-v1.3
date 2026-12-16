@@ -1260,6 +1260,7 @@
     if (state.page === 'detail') bindDetailTools();
     applyTopbarLiquidGlass();
     if (window.NavIndicator && typeof window.NavIndicator.refresh === 'function') window.NavIndicator.refresh();
+    if (window.ThemeToggle && typeof window.ThemeToggle.refresh === 'function') window.ThemeToggle.refresh();
   }
 
   function bindSearch() {

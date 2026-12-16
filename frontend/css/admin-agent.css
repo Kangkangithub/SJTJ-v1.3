@@ -1282,3 +1282,49 @@ details.admin-dashboard-card[open] .admin-dashboard-summary-hint::after { transf
     font-size: 11px;
   }
 }
+
+/* ============================================================
+   admin.html 暗色模式（配合全局主题的 data-theme）
+   ============================================================ */
+html[data-theme="dark"] .profile-page {
+  background: linear-gradient(180deg, #0b1716 0%, var(--bg) 50%, #0a1615 100%);
+}
+html[data-theme="dark"] .profile-account-header {
+  background: rgba(10, 20, 20, 0.92);
+  border-bottom-color: var(--line);
+}
+html[data-theme="dark"].profile-header-liquid-glass .profile-account-header {
+  background: rgba(17, 32, 30, 0.52);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+html[data-theme="dark"] .admin-table { background: var(--surface); }
+html[data-theme="dark"] .admin-modal-dialog { background: var(--surface); border-color: var(--line); color: var(--text); }
+html[data-theme="dark"] .admin-media-section,
+html[data-theme="dark"] .admin-media-col { background: var(--surface-soft); border-color: var(--line); }
+html[data-theme="dark"] .admin-media-thumb { background: var(--surface); border-color: var(--line); }
+html[data-theme="dark"] .admin-card.card { background: var(--surface); border-color: var(--line); }
+html[data-theme="dark"] .admin-dashboard-summary-main h2,
+html[data-theme="dark"] .admin-section-header h2,
+html[data-theme="dark"] .admin-title-row h1 { color: var(--text); }
+html[data-theme="dark"] .admin-agent-chip,
+html[data-theme="dark"] .admin-agent-msg.assistant .admin-agent-bubble,
+html[data-theme="dark"] .admin-agent-field,
+html[data-theme="dark"] .admin-agent-diff-row,
+html[data-theme="dark"] .admin-agent-confirm-input,
+html[data-theme="dark"] .admin-agent-conv-item.active,
+html[data-theme="dark"] .admin-agent-attach-btn,
+html[data-theme="dark"] .admin-agent-media-chip,
+html[data-theme="dark"] .admin-agent-change-row,
+html[data-theme="dark"] .admin-chart-btn,
+html[data-theme="dark"] .admin-chart-stat-tile,
+html[data-theme="dark"] .admin-chart-table-el { background: var(--surface-soft); color: var(--text); border-color: var(--line); }
+html[data-theme="dark"] .admin-agent-steps { background: rgba(255, 255, 255, 0.06); }
+html[data-theme="dark"] .admin-agent-action,
+html[data-theme="dark"] .admin-agent-chart-card,
+html[data-theme="dark"] .admin-dashboard-stat { background: linear-gradient(180deg, #122623 0%, #0f1f1d 100%); border-color: var(--line); color: var(--text); }
+html[data-theme="dark"] .admin-agent-composer { background: linear-gradient(180deg, #132825 0%, #102220 100%); border-color: var(--line); }
+html[data-theme="dark"] .admin-agent-quick-chip { background: rgba(255, 255, 255, 0.08); }
+html[data-theme="dark"] .admin-agent-history { background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.02)); border-color: var(--line); }
+html[data-theme="dark"] .admin-agent-msg.user .admin-agent-bubble { color: #04211a; }
+

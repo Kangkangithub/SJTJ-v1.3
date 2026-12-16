@@ -6,12 +6,16 @@
   <title>药材智能识别 - 神农AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-  <link rel="stylesheet" href="css/herb-app.css">
+  <link rel="stylesheet" href="css/herb-app.css?v=20261216search22">
   <link rel="stylesheet" href="css/common.css">
   <link rel="stylesheet" href="css/herb-recognition.css">
     <script>
       (function () {
         try {
+          var saved = null;
+          try { saved = localStorage.getItem("herb_theme"); } catch (e) {}
+          var theme = (saved === "dark" || saved === "light") ? saved : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          document.documentElement.setAttribute("data-theme", theme);
           var probe = document.createElement("div");
           probe.style.backdropFilter = "url(#lg-probe)";
           if (!window.chrome || probe.style.backdropFilter.indexOf("url") === -1) return;
@@ -152,6 +156,7 @@
   <script src="js/topbar-glass.js?v=20261216glass4" defer></script>
     <script src="js/nav-indicator.js?v=20261216nav4" defer></script>
     <script src="js/glass-lens.js?v=20261216lens2" defer></script>
+    <script src="js/theme-toggle.js?v=20261216theme1" defer></script>
   <script src="js/herb-recognition.js"></script>
   <script src="js/liquid-press.js?v=20261216press5" defer></script>
 </body>

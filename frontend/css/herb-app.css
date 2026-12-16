@@ -135,6 +135,7 @@ img {
 .user-entry {
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 @media (min-width: 721px) {
@@ -3111,3 +3112,333 @@ video {
   }
 }
 
+/* ============================================================
+   全局主题切换按钮（.theme-toggle）：液态玻璃圆钮，位于 .user-entry 最左侧
+   ============================================================ */
+.theme-toggle {
+  position: relative;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.66);
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--primary-dark);
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  box-shadow:
+    0 6px 16px rgba(8, 24, 50, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease,
+    box-shadow 220ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.theme-toggle:hover {
+  background: rgba(255, 255, 255, 0.48);
+  border-color: #ffffff;
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.theme-toggle:active {
+  transform: scale(0.94);
+}
+
+.theme-toggle-track {
+  position: relative;
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.theme-icon {
+  position: absolute;
+  inset: 0;
+  width: 20px;
+  height: 20px;
+  transition: opacity 280ms ease, transform 420ms cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+
+.theme-icon-sun { opacity: 0; transform: rotate(-70deg) scale(0.6); }
+.theme-icon-moon { opacity: 1; transform: rotate(0deg) scale(1); }
+
+html[data-theme="dark"] .theme-icon-sun { opacity: 1; transform: rotate(0deg) scale(1); }
+html[data-theme="dark"] .theme-icon-moon { opacity: 0; transform: rotate(70deg) scale(0.6); }
+
+.theme-toggle.is-switching .theme-toggle-track {
+  animation: theme-btn-spin 460ms cubic-bezier(0.22, 0.8, 0.2, 1);
+}
+
+@keyframes theme-btn-spin {
+  from { transform: rotate(-90deg) scale(0.8); }
+  to { transform: rotate(0deg) scale(1); }
+}
+
+@media (max-width: 768px) {
+  .theme-toggle { width: 34px; height: 34px; }
+  .theme-toggle-track, .theme-icon { width: 18px; height: 18px; }
+}
+
+/* ============================================================
+   全局暗色模式（html[data-theme="dark"]），配色参考 admin-traffic.html
+   ============================================================ */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #081012;
+  --surface: #102220;
+  --surface-soft: #142b28;
+  --surface-muted: #1a3632;
+  --text: #edf4f1;
+  --muted: #a2b8b0;
+  --line: rgba(255, 255, 255, 0.12);
+  --primary: #4fba8d;
+  --primary-dark: #8fd6b3;
+  --primary-soft: rgba(143, 214, 179, 0.14);
+  --teal: #58c9c0;
+  --amber: #e3aa5f;
+  --amber-soft: rgba(227, 170, 95, 0.16);
+  --red: #ff8a80;
+  --shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
+  --shadow-soft: 0 8px 20px rgba(0, 0, 0, 0.34);
+  --card-bg: var(--surface);
+  --text-color: var(--text);
+  --secondary-color: var(--primary);
+  --accent-color: var(--teal);
+  --primary-color: var(--primary-dark);
+}
+
+html[data-theme="dark"] body {
+  color: var(--text);
+  background: linear-gradient(180deg, #0b1716 0%, var(--bg) 46%, #0a1615 100%);
+}
+
+html[data-theme="dark"] .brand-name { color: var(--text); }
+html[data-theme="dark"] .hero-wrap {
+  background: linear-gradient(120deg, #0e1f1d 0%, #102523 55%, #131f1c 100%);
+  border-bottom-color: var(--line);
+}
+html[data-theme="dark"] .pagination-btn { background: var(--surface-soft); }
+html[data-theme="dark"] .home-dash-pin { background: rgba(16, 30, 28, 0.86); }
+html[data-theme="dark"] .hero-carousel-dots span { background: rgba(255, 255, 255, 0.35); }
+html[data-theme="dark"] .graph-canvas {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    #0d1c1a;
+}
+html[data-theme="dark"] .test-header {
+  background: linear-gradient(120deg, #0e1f1d 0%, #102523 64%, #141f1c 100%);
+}
+
+html[data-theme="dark"] .btn-primary,
+html[data-theme="dark"] .submit-btn,
+html[data-theme="dark"] .graph-node.center { color: #04211a; }
+
+/* 顶部导航 */
+html[data-theme="dark"] .topbar {
+  background: rgba(9, 19, 18, 0.92);
+  border-bottom-color: var(--line);
+}
+html[data-theme="dark"].topbar-liquid-glass .topbar-inner,
+html[data-theme="dark"].topbar-liquid-glass .nav-inner {
+  background: rgba(17, 32, 30, 0.52);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+html[data-theme="dark"].topbar-liquid-glass .nav-inner .nav-link { color: #a9c4bb; }
+html[data-theme="dark"].topbar-liquid-glass .nav-inner .nav-link:hover,
+html[data-theme="dark"].topbar-liquid-glass .nav-inner .nav-link.active { color: #d9f2e6; }
+
+html[data-theme="dark"].topbar-liquid-glass .nav-inner .nav-thumb {
+  background: rgba(143, 214, 179, 0.2);
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+html[data-theme="dark"].topbar-liquid-glass .nav-inner .nav-thumb.is-hovering {
+  background: rgba(143, 214, 179, 0.13);
+}
+
+html[data-theme="dark"] .theme-toggle {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #cfe8da;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+html[data-theme="dark"] .theme-toggle:hover { background: rgba(255, 255, 255, 0.16); }
+
+/* 移动端 topbar / 侧边抽屉 */
+@media (max-width: 768px) {
+  html[data-theme="dark"].topbar-liquid-glass .topbar-inner {
+    background: rgba(17, 32, 30, 0.56);
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+}
+@media (max-width: 768px) {
+  html[data-theme="dark"].topbar-liquid-glass .nav {
+    background: linear-gradient(180deg, rgba(16, 31, 29, 0.92) 0%, rgba(13, 26, 24, 0.86) 100%);
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  html[data-theme="dark"].topbar-liquid-glass .nav .nav-link {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #e2efe9;
+  }
+  html[data-theme="dark"].topbar-liquid-glass .nav .nav-link i { color: #8fd6b3; }
+  html[data-theme="dark"].topbar-liquid-glass .nav .nav-link:hover,
+  html[data-theme="dark"].topbar-liquid-glass .nav .nav-link.active {
+    background: rgba(143, 214, 179, 0.2);
+    border-color: rgba(143, 214, 179, 0.4);
+    color: #dff5ea;
+  }
+  html[data-theme="dark"].topbar-liquid-glass .nav .sidebar-brand {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  html[data-theme="dark"].topbar-liquid-glass .nav .sidebar-brand .brand-name { color: #eef7f3; }
+  html[data-theme="dark"].topbar-liquid-glass .nav .sidebar-brand .brand-subtitle { color: #9db3ab; }
+}
+
+/* 药材查询 / 方剂库工具栏 + 自定义下拉 */
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) {
+  background: rgba(17, 32, 30, 0.5);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .field label { color: #c4d8d0; }
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .input,
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .select,
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .glass-select-trigger {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--text);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .input::placeholder { color: rgba(226, 240, 235, 0.48); }
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .input:hover,
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .select:hover,
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .glass-select-trigger:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .input:focus,
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .select:focus,
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .glass-select.is-open .glass-select-trigger {
+  background-color: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .btn.btn-secondary {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #cfe8da;
+}
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .btn.btn-secondary:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #eaf7f1;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+html[data-theme="dark"] .glass-select-trigger { background: var(--surface-soft); border-color: var(--line); color: var(--text); }
+html[data-theme="dark"] .glass-select-trigger:hover,
+html[data-theme="dark"] .glass-select.is-open .glass-select-trigger { background: var(--surface-muted); border-color: rgba(143, 214, 179, 0.4); }
+html[data-theme="dark"] .glass-select-native option { background: var(--surface); color: var(--text); }
+html[data-theme="dark"] .glass-select-menu { background: rgba(12, 24, 23, 0.94); border-color: rgba(255, 255, 255, 0.2); }
+html[data-theme="dark"].topbar-liquid-glass :is(.search-toolbar, .formula-toolbar) .glass-select-menu { background: rgba(12, 24, 23, 0.9); }
+html[data-theme="dark"] .glass-select-option { color: var(--text); }
+html[data-theme="dark"] .glass-select-option:hover,
+html[data-theme="dark"] .glass-select-option.is-active { background: rgba(143, 214, 179, 0.14); color: var(--primary-dark); }
+html[data-theme="dark"] .glass-select-option.is-selected { background: rgba(143, 214, 179, 0.18); color: var(--primary-dark); }
+
+/* 图谱 / 地图 视图切换 */
+html[data-theme="dark"] .graph-section .view-switch {
+  background: rgba(17, 32, 30, 0.5);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+html[data-theme="dark"] .graph-section .view-switch > .view-switch-thumb {
+  background: rgba(143, 214, 179, 0.2);
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+html[data-theme="dark"] .graph-section .view-switch-btn { color: #a9c4bb; }
+html[data-theme="dark"] .graph-section .view-switch-btn:hover,
+html[data-theme="dark"] .graph-section .view-switch-btn.is-active { color: #dff5ea; }
+
+/* QA 页面 */
+html[data-theme="dark"] .chat-window { background: var(--surface-soft); }
+html[data-theme="dark"] .ai-message .message-content { background-color: var(--surface-soft); color: var(--text); }
+html[data-theme="dark"] .user-message .message-content { color: #04211a; }
+html[data-theme="dark"] .ai-message .message-content h1,
+html[data-theme="dark"] .ai-message .message-content h2,
+html[data-theme="dark"] .ai-message .message-content h3,
+html[data-theme="dark"] .ai-message .message-content h4 { color: var(--text); }
+html[data-theme="dark"] .ai-message .message-content h1,
+html[data-theme="dark"] .ai-message .message-content h2 { border-bottom-color: var(--line); }
+html[data-theme="dark"] .agent-chain-step .agent-step-num,
+html[data-theme="dark"] .rag-cypher-block pre,
+html[data-theme="dark"] .tech-badge-secondary,
+html[data-theme="dark"] .qa-tool-btn,
+html[data-theme="dark"] .qa-history-panel,
+html[data-theme="dark"] .qa-tools-panel summary,
+html[data-theme="dark"] .qa-tool-card,
+html[data-theme="dark"] .qa-tool-card input,
+html[data-theme="dark"] .qa-history-sidebar,
+html[data-theme="dark"] .herb-side-panel,
+html[data-theme="dark"] .qa-help-btn,
+html[data-theme="dark"] .qa-tech-popover { background: var(--surface); color: var(--text); border-color: var(--line); }
+html[data-theme="dark"] .qa-page .qa-attach-thumb,
+html[data-theme="dark"] .qa-page .qa-user-attachment-thumb { background: var(--surface-soft); border-color: rgba(255, 255, 255, 0.2); }
+html[data-theme="dark"] .qa-page .qa-user-upload-summary { background: rgba(255, 255, 255, 0.08); color: #cfe8da; border-color: rgba(255, 255, 255, 0.2); }
+html[data-theme="dark"] .qa-page .qa-liquid-composer,
+html[data-theme="dark"] .qa-page .qa-liquid-composer[data-lg-applied="1"] {
+  background: rgba(15, 30, 28, 0.52);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+html[data-theme="dark"] .qa-page .qa-liquid-composer .qa-plus-btn { background: rgba(255, 255, 255, 0.1); color: #cfe8da; }
+html[data-theme="dark"] .qa-page .qa-liquid-composer .qa-plus-btn:hover { background: rgba(255, 255, 255, 0.18); }
+html[data-theme="dark"] .qa-page .qa-attach-chip { background: rgba(255, 255, 255, 0.1); }
+html[data-theme="dark"] .qa-page .qa-attach-menu,
+html[data-theme="dark"] .qa-page .qa-attach-menu[data-lg-applied="1"] {
+  background: rgba(12, 24, 23, 0.9);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* QA 对话区深色覆盖（盖过 qa.css 的亮色渐变） */
+html[data-theme="dark"] .qa-page .qa-container > .chat-window {
+  background:
+    radial-gradient(520px 220px at 10% 104%, rgba(79, 186, 141, 0.16), transparent 70%),
+    radial-gradient(480px 200px at 92% 106%, rgba(37, 65, 74, 0.35), transparent 72%),
+    radial-gradient(360px 160px at 55% 112%, rgba(143, 214, 179, 0.10), transparent 74%),
+    linear-gradient(180deg, #0f1f1d 0%, #0d1b19 100%);
+}
+
+/* 个人中心页面暗色适配（覆盖 profile.css 的亮色背景） */
+html[data-theme="dark"] .profile-page {
+  background: linear-gradient(180deg, #0b1716 0%, var(--bg) 50%, #0a1615 100%);
+}
+html[data-theme="dark"] .profile-account-header {
+  background: rgba(10, 20, 20, 0.92);
+  border-bottom-color: var(--line);
+}
+html[data-theme="dark"] .avatar-button {
+  background: radial-gradient(circle at 34% 30%, #2b4741 0%, #1a322d 42%, #122623 100%);
+  color: #e6f2ec;
+}
+html[data-theme="dark"] .btn.danger-secondary:hover,
+html[data-theme="dark"] .danger-secondary:hover {
+  color: #ffb4ab;
+  background: rgba(168, 61, 48, 0.18);
+}
+html[data-theme="dark"] .profile-modal-backdrop { background: rgba(0, 0, 0, 0.5); }

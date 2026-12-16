@@ -6,10 +6,14 @@
   <title>方剂推荐 - 神农AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="css/herb-app.css?v=20261216search19">
+  <link rel="stylesheet" href="css/herb-app.css?v=20261216search22">
     <script>
       (function () {
         try {
+          var saved = null;
+          try { saved = localStorage.getItem("herb_theme"); } catch (e) {}
+          var theme = (saved === "dark" || saved === "light") ? saved : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          document.documentElement.setAttribute("data-theme", theme);
           var probe = document.createElement("div");
           probe.style.backdropFilter = "url(#lg-probe)";
           if (!window.chrome || probe.style.backdropFilter.indexOf("url") === -1) return;
@@ -21,9 +25,10 @@
 <body data-page="recommendation">
   <div id="app"></div>
   <script src="js/herb-data.js"></script>
-  <script src="js/herb-pages.js?v=20261216search19"></script>
+  <script src="js/herb-pages.js?v=20261216search20"></script>
     <script src="js/nav-indicator.js?v=20261216nav4" defer></script>
     <script src="js/glass-lens.js?v=20261216lens2" defer></script>
+    <script src="js/theme-toggle.js?v=20261216theme1" defer></script>
   <script src="js/liquid-press.js?v=20261216press5" defer></script>
 </body>
 </html>
