@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">神农AI</string>
+    <string name="title_activity_main">神农AI</string>
+    <string name="package_name">com.shennong.ai</string>
+    <string name="custom_url_scheme">com.shennong.ai</string>
+</resources>

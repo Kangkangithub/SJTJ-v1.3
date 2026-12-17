@@ -4,6 +4,7 @@
  */
 const express = require("express");
 const neo4jManager = require("../config/neo4j-simple");
+const databaseManager = require("../config/database-simple");
 const router = express.Router();
 
 const cache = new Map();
@@ -32,6 +33,133 @@ function toNumber(val) {
   if (typeof val === "string") { const n = parseInt(val, 10); return isNaN(n) ? null : n; }
   if (typeof val.toNumber === "function") return val.toNumber();
   return Number(val);
+}
+
+function sqliteAll(db, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || [])));
+  });
+}
+
+function withTimeout(promise, ms, label) {
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(label + ' timed out after ' + ms + 'ms')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+// 本地 SQLite 兜底：Neo4j 慢/断网时，知识图谱仍可用手机本地库展示
+async function buildGraphDataFromSqlite(commonOnly = false) {
+  const db = databaseManager.getDatabase();
+  const herbFilter = commonOnly ? 'WHERE COALESCE(h.is_common, 0) = 1' : '';
+  const [
+    herbs, categories, regions, sources, properties, meridians, efficacies,
+    herbProperties, herbMeridians, herbEfficacies, formulas, formulaHerbs, compatibilities
+  ] = await Promise.all([
+    sqliteAll(db, `SELECT h.id, h.name, h.pinyin, h.description, h.category_id, h.region_id, h.source_id,
+      c.name AS category_name, r.name AS region_name
+      FROM herbs h
+      LEFT JOIN herb_categories c ON c.id = h.category_id
+      LEFT JOIN herb_regions r ON r.id = h.region_id
+      ${herbFilter} ORDER BY h.id`),
+    sqliteAll(db, 'SELECT id, name, description FROM herb_categories ORDER BY id'),
+    sqliteAll(db, 'SELECT id, name, description FROM herb_regions ORDER BY id'),
+    sqliteAll(db, 'SELECT id, name, description FROM herb_sources ORDER BY id'),
+    sqliteAll(db, 'SELECT id, name, type, description FROM properties ORDER BY id'),
+    sqliteAll(db, 'SELECT id, name, description FROM meridians ORDER BY id'),
+    sqliteAll(db, 'SELECT id, name, description FROM efficacies ORDER BY id'),
+    sqliteAll(db, 'SELECT herb_id, property_id FROM herb_properties'),
+    sqliteAll(db, 'SELECT herb_id, meridian_id FROM herb_meridians'),
+    sqliteAll(db, 'SELECT herb_id, efficacy_id FROM herb_efficacies'),
+    sqliteAll(db, 'SELECT id, name, description FROM formulas ORDER BY id'),
+    sqliteAll(db, 'SELECT formula_id, herb_id, dosage, role FROM formula_herbs'),
+    sqliteAll(db, 'SELECT herb1_id, herb2_id, relation_type FROM compatibility_rules')
+  ]);
+
+  const nodes = [];
+  const links = [];
+  const nodeIds = new Set();
+  const herbIds = new Set(herbs.map((h) => Number(h.id)));
+  const addNode = (node) => {
+    if (!node.id || nodeIds.has(node.id)) return;
+    nodeIds.add(node.id);
+    nodes.push(node);
+  };
+  const addLink = (source, target, type, extra) => {
+    if (!source || !target) return;
+    links.push(Object.assign({ source, target, type }, extra || {}));
+  };
+
+  herbs.forEach((h) => addNode({
+    id: 'herb_' + h.id,
+    labels: ['Herb'],
+    properties: {
+      name: h.name || '', pinyin: h.pinyin || '', description: h.description || '',
+      category: h.category_name || '', region: h.region_name || ''
+    }
+  }));
+  categories.forEach((c) => addNode({ id: 'category_' + c.id, labels: ['Category'], properties: { name: c.name || '', description: c.description || '' } }));
+  regions.forEach((r) => addNode({ id: 'region_' + r.id, labels: ['Region'], properties: { name: r.name || '', description: r.description || '' } }));
+  sources.forEach((src) => addNode({ id: 'source_' + src.id, labels: ['Source'], properties: { name: src.name || '', description: src.description || '' } }));
+  properties.forEach((p) => addNode({ id: 'property_' + p.id, labels: ['Property'], properties: { name: p.name || '', type: p.type || '', description: p.description || '' } }));
+  meridians.forEach((m) => addNode({ id: 'meridian_' + m.id, labels: ['Meridian'], properties: { name: m.name || '', description: m.description || '' } }));
+  efficacies.forEach((e) => addNode({ id: 'efficacy_' + e.id, labels: ['Efficacy'], properties: { name: e.name || '', description: e.description || '' } }));
+  formulas.forEach((f) => addNode({ id: 'formula_' + f.id, labels: ['Formula'], properties: { name: f.name || '', description: f.description || '' } }));
+
+  herbs.forEach((h) => {
+    const hid = 'herb_' + h.id;
+    if (h.category_id) addLink(hid, 'category_' + h.category_id, 'BELONGS_TO_CATEGORY');
+    if (h.region_id) addLink(hid, 'region_' + h.region_id, 'FROM_REGION');
+    if (h.source_id) addLink(hid, 'source_' + h.source_id, 'FROM_SOURCE');
+  });
+  herbProperties.forEach((r) => {
+    if (herbIds.has(Number(r.herb_id))) addLink('herb_' + r.herb_id, 'property_' + r.property_id, 'HAS_PROPERTY');
+  });
+  herbMeridians.forEach((r) => {
+    if (herbIds.has(Number(r.herb_id))) addLink('herb_' + r.herb_id, 'meridian_' + r.meridian_id, 'MERIDIAN_AFFINITY');
+  });
+  herbEfficacies.forEach((r) => {
+    if (herbIds.has(Number(r.herb_id))) addLink('herb_' + r.herb_id, 'efficacy_' + r.efficacy_id, 'HAS_EFFICACY');
+  });
+  compatibilities.forEach((r) => {
+    if (herbIds.has(Number(r.herb1_id)) && herbIds.has(Number(r.herb2_id))) {
+      addLink('herb_' + r.herb1_id, 'herb_' + r.herb2_id, r.relation_type || 'COMPATIBILITY');
+    }
+  });
+  formulaHerbs.forEach((r) => {
+    if (herbIds.has(Number(r.herb_id))) {
+      addLink('formula_' + r.formula_id, 'herb_' + r.herb_id, 'CONTAINS_HERB', {
+        properties: { dosage: r.dosage || '', role: r.role || '' }
+      });
+    }
+  });
+
+  return { nodes, links };
+}
+
+async function buildRegionDistributionFromSqlite() {
+  const db = databaseManager.getDatabase();
+  const rows = await sqliteAll(db, `SELECT r.id, r.name, r.description, COUNT(h.id) AS herb_count
+    FROM herb_regions r
+    LEFT JOIN herbs h ON h.region_id = r.id
+    GROUP BY r.id, r.name, r.description
+    ORDER BY herb_count DESC, r.name`);
+  const regions = rows.map((r) => ({
+    id: Number(r.id),
+    name: r.name || '',
+    description: r.description || '',
+    herb_count: Number(r.herb_count) || 0
+  }));
+  return {
+    regions,
+    statistics: {
+      totalRegions: regions.length,
+      totalHerbs: regions.reduce((sum, r) => sum + r.herb_count, 0)
+    }
+  };
 }
 
 // ==================== 知识图谱图数据 ====================
@@ -244,13 +372,19 @@ async function warmupGraphCache(options = {}) {
 }
 
 router.get('/graph-data', async (req, res) => {
+  const commonOnly = req.query.common === '1';
   try {
-    const commonOnly = req.query.common === '1';
-    const result = await getGraphData(commonOnly);
-    res.json({ success: true, data: result.data, cached: result.cached });
+    const result = await withTimeout(getGraphData(commonOnly), 25000, 'Neo4j graph-data');
+    return res.json({ success: true, data: result.data, cached: result.cached, source: 'neo4j' });
   } catch (error) {
-    console.error('[knowledge-graph] graph-data error:', error);
-    res.status(500).json({ success: false, message: '知识图谱加载失败，请稍后重试' });
+    console.error('[knowledge-graph] graph-data Neo4j 失败，切换 SQLite 兜底:', error && error.message ? error.message : error);
+    try {
+      const data = await buildGraphDataFromSqlite(commonOnly);
+      return res.json({ success: true, data, cached: false, source: 'sqlite' });
+    } catch (fallbackError) {
+      console.error('[knowledge-graph] graph-data SQLite 兜底失败:', fallbackError);
+      return res.status(500).json({ success: false, message: '知识图谱加载失败，请稍后重试' });
+    }
   }
 });
 
@@ -340,42 +474,45 @@ router.get('/herb-details/:name', async (req, res) => {
 // ==================== 产地分布（优化版：单次查询） ====================
 router.get('/region-distribution', async (req, res) => {
   try {
-    const session = neo4jManager.getSession();
-    try {
-      const result = await session.run(
-        "MATCH (r:Region) OPTIONAL MATCH (r)<-[:FROM_REGION]-(h:Herb) RETURN r, count(h) AS herb_count ORDER BY herb_count DESC"
-      );
-
-      const regions = [];
-      for (const record of result.records) {
-        const r = record.get('r');
-        const hCount = toNumber(record.get('herb_count'));
-        // 用 Neo4j Region 节点上存储的 SQLite 原始 id，确保与 /api/herbs?region_id=X 兼容
-        const sqliteId = toNumber(r.properties.id) || r.identity.toNumber();
-        regions.push({
-          id: sqliteId,
-          name: r.properties.name,
-          description: r.properties.description || '',
-          herb_count: hCount
-        });
-      }
-
-      res.json({
-        success: true,
-        data: {
+    const data = await withTimeout((async () => {
+      const session = neo4jManager.getSession();
+      try {
+        const result = await session.run(
+          "MATCH (r:Region) OPTIONAL MATCH (r)<-[:FROM_REGION]-(h:Herb) RETURN r, count(h) AS herb_count ORDER BY herb_count DESC"
+        );
+        const regions = [];
+        for (const record of result.records) {
+          const r = record.get('r');
+          const hCount = toNumber(record.get('herb_count'));
+          const sqliteId = toNumber(r.properties.id) || r.identity.toNumber();
+          regions.push({
+            id: sqliteId,
+            name: r.properties.name,
+            description: r.properties.description || '',
+            herb_count: hCount
+          });
+        }
+        return {
           regions,
           statistics: {
             totalRegions: regions.length,
-            totalHerbs: regions.reduce((s, r) => s + r.herb_count, 0)
+            totalHerbs: regions.reduce((sum, r) => sum + r.herb_count, 0)
           }
-        }
-      });
-    } finally {
-      await session.close();
-    }
+        };
+      } finally {
+        await session.close();
+      }
+    })(), 12000, 'Neo4j region-distribution');
+    return res.json({ success: true, data, source: 'neo4j' });
   } catch (error) {
-    console.error('[knowledge-graph] region-distribution error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    console.error('[knowledge-graph] region-distribution Neo4j 失败，切换 SQLite 兜底:', error && error.message ? error.message : error);
+    try {
+      const data = await buildRegionDistributionFromSqlite();
+      return res.json({ success: true, data, source: 'sqlite' });
+    } catch (fallbackError) {
+      console.error('[knowledge-graph] region-distribution SQLite 兜底失败:', fallbackError);
+      return res.status(500).json({ success: false, message: error.message });
+    }
   }
 });
 

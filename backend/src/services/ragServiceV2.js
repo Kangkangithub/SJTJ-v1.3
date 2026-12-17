@@ -8,9 +8,7 @@
  * @architecture 方案 B（后端代理）：复用 neo4j-simple.js 单例连接
  * @security API Key 仅从 process.env 读取，不暴露
  */
-const { ChatOpenAI } = require("@langchain/openai");
-const { Neo4jGraph } = require("@langchain/community/graphs/neo4j_graph");
-const { GraphCypherQAChain } = require("@langchain/community/chains/graph_qa/cypher");
+const { createDeepSeekClient } = require("./deepseekClient");
 const neo4jManager = require("../config/neo4j-simple");
 const embeddingService = require("./embeddingService");
 const hybridSearchService = require("./hybridSearchService");
@@ -62,11 +60,10 @@ class RAGServiceV2 {
 
     // 第1步：初始化 LLM（DeepSeek）—— 核心组件，必须成功
     try {
-      this.llm = new ChatOpenAI({
+      this.llm = createDeepSeekClient({
         modelName: "deepseek-chat",
         apiKey: apiKey,
-        temperature: 0.3,
-        configuration: { baseURL: "https://api.deepseek.com" }
+        temperature: 0.3
       });
       console.log("[RAG-V2] LLM (DeepSeek) 初始化成功");
     } catch (error) {

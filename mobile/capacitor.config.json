@@ -1,0 +1,18 @@
+{
+  "appId": "com.shennong.ai",
+  "appName": "神农AI",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": [
+      "127.0.0.1",
+      "localhost"
+    ]
+  },
+  "plugins": {
+    "CapacitorNodeJS": {
+      "nodeDir": "nodejs"
+    }
+  }
+}

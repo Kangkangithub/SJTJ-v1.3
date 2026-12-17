@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>神农AI</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: grid;
+      place-items: center;
+      background: radial-gradient(900px 600px at 85% -10%, #dff1e9 0%, transparent 60%), linear-gradient(160deg, #f6faf7 0%, #e8f2ec 100%);
+      color: #16241d;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .wrap { text-align: center; padding: 24px; }
+    .logo { width: 72px; height: 72px; margin: 0 auto 14px; border-radius: 20px; background: #fff; display: grid; place-items: center; box-shadow: 0 10px 30px rgba(20, 50, 38, .12); overflow: hidden; }
+    .logo img { width: 100%; height: 100%; object-fit: contain; }
+    h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: .02em; }
+    p { margin: 0; color: #5e756b; font-size: 14px; }
+    .spinner { width: 26px; height: 26px; margin: 22px auto 0; border-radius: 50%; border: 3px solid rgba(47, 118, 81, .18); border-top-color: #2f7651; animation: spin .9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="logo"><img src="data:image/svg+xml;utf8,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%232f7651%27 stroke-width=%271.8%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M12 21c-4.5-2.5-7-5.8-7-10a7 7 0 0 1 14 0c0 4.2-2.5 7.5-7 10z%27/%3E%3Cpath d=%27M12 21V8%27/%3E%3C/svg%3E" alt="" /></div>
+    <h1>神农AI</h1>
+    <p id="tip">正在启动本地服务，请稍候…</p>
+    <div class="spinner" id="spinner"></div>
+  </div>
+  <script>
+    (function () {
+      var tries = 0;
+      var target = 'http://127.0.0.1:3001/index.html';
+      function check() {
+        tries++;
+        fetch('http://127.0.0.1:3001/health', { mode: 'no-cors', cache: 'no-store' })
+          .then(function () { window.location.replace(target); })
+          .catch(function () {
+            if (tries > 150) {
+              document.getElementById('tip').textContent = '本地服务启动超时，请完全退出 App 后重试。';
+              var sp = document.getElementById('spinner'); if (sp) sp.style.display = 'none';
+              return;
+            }
+            setTimeout(check, 800);
+          });
+      }
+      check();
+    })();
+  </script>
+</body>
+</html>

@@ -6,7 +6,7 @@
  *   并完整记录思维链（思考 / 工具调用 / 工具结果 / 最终答案）。
  */
 
-const { ChatOpenAI } = require("@langchain/openai");
+const { createDeepSeekClient } = require("./deepseekClient");
 const { agentTools, getTool, getToolDescriptions } = require("./agentTools");
 
 const MAX_ITERATIONS = 8; // 最大工具调用轮数，防止无限循环
@@ -23,11 +23,10 @@ function initializeLLM() {
     console.warn("[Agent] DeepSeek API Key 未配置");
     return null;
   }
-  llm = new ChatOpenAI({
+  llm = createDeepSeekClient({
     modelName: process.env.DEEPSEEK_MODEL || "deepseek-chat",
     apiKey,
-    temperature: 0.2,
-    configuration: { baseURL: "https://api.deepseek.com" }
+    temperature: 0.2
   });
   return llm;
 }

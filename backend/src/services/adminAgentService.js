@@ -6,7 +6,7 @@
  *   在界面确认后通过 REST 接口执行。
  */
 
-const { ChatOpenAI } = require("@langchain/openai");
+const { createDeepSeekClient } = require("./deepseekClient");
 const { adminAgentTools, getAdminTool, getAdminToolDescriptions } = require("./adminAgentTools");
 
 const MAX_ITERATIONS = 10;
@@ -19,11 +19,10 @@ function initializeLLM() {
     console.warn("[AdminAgent] DeepSeek API Key 未配置");
     return null;
   }
-  llm = new ChatOpenAI({
+  llm = createDeepSeekClient({
     modelName: process.env.DEEPSEEK_MODEL || "deepseek-chat",
     apiKey,
-    temperature: 0.1,
-    configuration: { baseURL: "https://api.deepseek.com" }
+    temperature: 0.1
   });
   return llm;
 }

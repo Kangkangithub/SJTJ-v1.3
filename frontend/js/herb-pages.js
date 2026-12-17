@@ -1843,8 +1843,8 @@
   }
 
   function getApiTimeout(path) {
-    if (path.includes('/api/knowledge/graph-data')) return 30000;
-    if (path.includes('/api/knowledge/region-distribution')) return 12000;
+    if (path.includes('/api/knowledge/graph-data')) return 60000;
+    if (path.includes('/api/knowledge/region-distribution')) return 30000;
     return 6000;
   }
 

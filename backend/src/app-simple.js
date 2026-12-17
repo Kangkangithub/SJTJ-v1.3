@@ -366,7 +366,7 @@ class SimpleApp {
       try {
         if (typeof knowledgeGraphRoutes.warmupGraphCache !== 'function') return;
         const startedAt = Date.now();
-        await knowledgeGraphRoutes.warmupGraphCache({ commonOnly: true });
+        await knowledgeGraphRoutes.warmupGraphCache({ commonOnly: false });
         logger.info(`知识图谱缓存预热完成，用时 ${Date.now() - startedAt}ms`);
       } catch (error) {
         logger.warn('知识图谱缓存预热失败:', error.message);

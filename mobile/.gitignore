@@ -1,0 +1,19 @@
+# 依赖与构建产物
+node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/.idea/
+android/local.properties
+android/.externalNativeBuild/
+android/app/.cxx/
+dist/
+
+# 打包时生成的本地 Node 工程与前端资产（含 backend/.env，禁止入库）
+www/nodejs/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+
+signing/
