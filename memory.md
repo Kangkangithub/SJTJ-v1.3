@@ -254,7 +254,8 @@ C=CN
 |---|---|---|
 | 项目源码、前端、`mobile/`、普通文档 | 是 | `git pull` |
 | `backend/.env` | 否（被 .gitignore 忽略） | U 盘/私有加密文件手动复制，或在新电脑重新创建 |
-| `backend/uploads/` | 否（被 .gitignore 忽略） | U 盘/私有云手动复制 |
+| `backend/uploads/herbs`、`backend/uploads/videos` | 是（已纳入仓库） | `git pull` 自动获取 |
+| `backend/uploads/tmp-admin-agent`、`_media_backups` | 否 | 临时上传目录，不需要迁移 |
 | `mobile/signing/` | 否（被 .gitignore 忽略） | U 盘/私有加密压缩包复制，必须安全保存 |
 | `mobile/dist/` APK 文件 | 否 | 可以在新电脑重新构建，也可以单独复制 |
 | `backend/data/herb-knowledge.db` | 是（但运行时会变化） | `git pull` 获取提交版；如果本地有重要数据变更需单独备份 |
@@ -297,25 +298,19 @@ SQLITE_PATH
 
 ### 7.3 `backend/uploads` 怎么迁移
 
-`backend/uploads` 目前包含：
+`backend/uploads/herbs` 和 `backend/uploads/videos` 已经纳入 git（提交 `bcc26e7`），新电脑 `git pull` 后即可获得，不需要再手动复制。
 
-- `herbs/`：约 41 张药材图片
-- `videos/`：2 个视频
-- 整个目录约 153.8MB（其中包含一些临时上传目录）
+当前内容：
 
-**不要走 git，也不要放进公开仓库。** 直接通过 U 盘、局域网或私有云盘把整个文件夹复制到新电脑：
+- `herbs/`：41 张药材图片，约 75.3MB
+- `videos/`：2 个视频，约 66.5MB
+- `tmp-admin-agent/` 和 `_media_backups/`：临时目录，已忽略，不需要迁移
 
-```text
-D:\K5\Herb-v1.3\backend\uploads
-  → <新电脑项目目录>\backend\uploads
-```
+注意：
 
-迁移步骤：
-
-1. 先 `git pull` 获取最新代码
-2. 把旧电脑最新的 `backend/uploads` 覆盖到新电脑相同目录
-3. 如果只需要素材，不要复制 `tmp-admin-agent`、`_media_backups`
-4. 重新构建 APK 时会自动把 `backend/uploads` 打进 `mobile/www/nodejs`
+- 视频 `人参.mp4` 约 54.55MB，GitHub 会给出“大于 50MB 推荐值”的警告，但文件小于 100MB 硬限制，推送成功
+- 仓库本身历史体积已经较大，后续不要频繁替换大视频；如果新增更多大文件，优先考虑 Releases 附件或 Git LFS
+- 如果之后旧电脑又有新素材而仓库未提交，再通过 U 盘/私有网盘复制，并按目录覆盖 `backend/uploads/herbs` 或 `backend/uploads/videos`
 
 ### 7.4 `mobile/signing` 怎么迁移
 
@@ -360,7 +355,7 @@ git checkout main
 
 2. 复制 `backend/.env`（U 盘/私有加密文件）
 
-3. 复制 `backend/uploads/`（U 盘/私有云）
+3. `backend/uploads/` 已入库，执行 `git pull` 后自动获得，无需手动复制
 
 4. 如果需要继续打 APK，复制 `mobile/signing/`（U 盘/私有加密文件）
 
@@ -461,6 +456,10 @@ netstat -ano | Select-String ":3001"
    - 不同设备之间的 SQLite 不自动同步
    - 远程 Neo4j 的数据与手机本地 SQLite 是两套存储；管理员写操作会尽量双写，但普通手机页面列表读的是本地 SQLite
 
+10. **uploads 已入库，但注意仓库体积**
+    - `人参.mp4` 约 54.55MB，GitHub 有 50MB 推荐限制警告，但未超过 100MB 硬限制
+    - 不建议后续频繁替换大视频；更多大文件可使用 GitHub Releases 或 Git LFS
+
 ---
 
 ## 9. 用户偏好与协作约定
@@ -473,7 +472,7 @@ netstat -ano | Select-String ":3001"
   - `sjtj main:sjk-latest`
 - 不提交到 git 的内容：
   - `backend/.env`
-  - `backend/uploads/`
+  - `backend/uploads/tmp-admin-agent/`、`backend/uploads/_media_backups/`
   - `mobile/signing/`
   - `mobile/dist/`
   - `mobile/www/nodejs/`
@@ -489,6 +488,7 @@ netstat -ano | Select-String ":3001"
 
 ### 已完成
 
+- 药材素材 `backend/uploads/herbs`、`backend/uploads/videos` 已纳入 git（提交 `bcc26e7`）
 - Web 项目完整功能：药材查询、详情、知识图谱、AI 问答、方剂库、药材识别、知识测评、个人中心、管理后台、访问统计
 - 管理员 AI 助手：自然语言药材增删查改、草稿确认、审计、撤销、多媒体上传
 - 知识图谱 Neo4j + SQLite 兜底
