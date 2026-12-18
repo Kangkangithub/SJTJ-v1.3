@@ -42,6 +42,16 @@ git push sjtj main:sjk-latest
 - `git push sjtj main:sjk-latest` 只更新 sjtj 远端的 `sjk-latest`，不要切换本地 `sjk-latest` 分支。
 - 远端 `sjtj/sjk-latest` 已与最新 `main` 同步到 `813e3e5`。
 
+### Android APK 私有发布仓库
+
+- 仓库：`Kangkangithub/Shennong-AI-Releases`
+- 可见性：**PRIVATE（私有）**
+- 最新 Release：`v1.0.3`
+- Release 页面：`https://github.com/Kangkangithub/Shennong-AI-Releases/releases/tag/v1.0.3`
+- APK 附件：`shennong-ai-arm64-release.apk`（约 217MB，SHA-256 见 `latest.json`）
+- 该仓库只放版本说明、`latest.json`、`SHA256SUMS.txt` 和 Release 附件，不把 APK 提交进 Git 历史
+- **必须保持私有**：APK 内包含 `env.mobile` 运行配置，不要公开分享
+
 ---
 
 ## 3. 当前技术栈
