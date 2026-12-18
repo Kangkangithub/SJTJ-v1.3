@@ -408,6 +408,68 @@ CN=Junkang Shen, O=Shengnong-AI, OU=Zijin College, L=Nanjing, ST=Jiangsu, C=CN
 
 ---
 
+### 7.7 新电脑继续修改并更新 APK 的流程
+
+`mobile/` 的源码和 Android 工程本身已经全部在 git 中，`git pull` 后会直接拿到，不需要手动复制整个 `mobile/` 目录。
+
+需要重新生成或复制的只有：
+
+- `mobile/node_modules`：`cd mobile && npm install`
+- `mobile/www/nodejs`：`npm run prepare:node` 自动生成
+- `mobile/android/local.properties`：在新电脑配置 SDK 路径，或通过 `ANDROID_HOME` 环境变量提供
+- `mobile/dist/`：重新打包生成，不强制复制
+- `mobile/signing/`：继续用同一个 release 签名时必须从旧电脑安全复制
+
+新电脑建议安装：
+
+- Node.js LTS（20/22/24 版本均可）
+- JDK 21
+- Android SDK：Platform 37、Build-Tools 37.0.0、Platform-Tools、CMake、NDK
+
+新电脑构建步骤：
+
+```powershell
+# 1. 拉取源码
+git pull
+
+# 2. 安装后端依赖（prepare-nodejs 会从这里复制 node_modules）
+cd backend
+npm install
+cd ..
+
+# 3. 准备 backend/.env（从旧电脑安全复制或重新创建）
+# 4. 如需继续 release 打包，将旧电脑的 mobile/signing 复制到 mobile/signing
+
+# 5. 安装移动端依赖并构建
+cd mobile
+npm install
+npm run prepare:node
+npx cap sync android
+cd android
+
+$env:ANDROID_HOME="你的Android SDK路径"
+$env:ANDROID_SDK_ROOT="你的Android SDK路径"
+$env:JAVA_HOME="你的JDK 21路径"
+
+.\gradlew.bat assembleRelease --no-daemon
+```
+
+后续修改代码时的规则：
+
+- 修改 Web 页面：改 `frontend/`；构建 APK 时由 `prepare:node` 复制进 `mobile/www/nodejs`
+- 修改后端：改 `backend/src/`；构建 APK 时同样复制
+- 修改环境变量：改 `backend/.env`；重新构建时自动生成 `env.mobile`
+- 修改 Android 原生壳、图标、权限：改 `mobile/android/` 或 `mobile/capacitor.config.json`，然后重新 `npx cap sync android` 和 Gradle 构建
+- 修改药材图片/视频：放 `backend/uploads/` 并提交 git；重新构建 APK 时会自动打包
+- 修改药材种子数据库：改 `backend/data/herb-knowledge.db`；重新构建 APK 时会复制进包内
+
+更新手机上的 APK 时：
+
+1. 把 `mobile/android/app/build.gradle` 里的 `versionCode` 加 1，`versionName` 更新
+2. 必须使用同一套 `mobile/signing/` 签名文件打包
+3. 生成的 `app-release.apk` 可直接覆盖安装到手机上，保留应用私有数据
+4. 如果签名文件丢失或换了签名，无法覆盖升级，只能卸载重装
+
 ## 8. 已知坑和注意事项
 
 1. **端口 3001 占用**
