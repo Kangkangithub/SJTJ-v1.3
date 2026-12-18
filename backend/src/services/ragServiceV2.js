@@ -150,6 +150,16 @@ class RAGServiceV2 {
       detail: "BM25 " + hybrid.bm25Results.length + " 个、向量 " + hybrid.vectorResults.length + " 个、图检索 " + hybrid.graphResults.length + " 个 → RRF 融合 " + hybrid.ranked.length + " 个（" + rankedNames.slice(0, 5).join("、") + "）"
     });
 
+    if (hybrid.rerank && (hybrid.rerank.applied || hybrid.rerank.fallback)) {
+      pipelineSteps.push({
+        name: "Cross-Encoder 精排",
+        status: hybrid.rerank.applied ? "done" : "fallback",
+        detail: hybrid.rerank.applied
+          ? "使用 " + (hybrid.rerank.model || "Cross-Encoder") + " 对前 " + (hybrid.rerank.candidateCount || 0) + " 个 RRF 候选重排，耗时 " + Math.round(hybrid.rerank.latencyMs || 0) + "ms"
+          : "精排服务失败，已回退 RRF 排序：" + (hybrid.rerank.error || hybrid.rerank.reason || "未知原因")
+      });
+    }
+
     // 如果三路完全无匹配，返回 null，由 answer 层处理 LLM 直接回答
     if (finalResults.herbs.length === 0 && finalResults.formulas.length === 0) {
       console.log("[RAG-V2] 三路混合检索无匹配，上升到 LLM 直接回答");

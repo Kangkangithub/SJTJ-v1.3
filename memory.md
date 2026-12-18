@@ -561,6 +561,7 @@ netstat -ano | Select-String ":3001"
 ### 已完成
 
 - 药材素材 `backend/uploads/herbs`、`backend/uploads/videos` 已纳入 git（提交 `bcc26e7`）
+- 三路混合检索 + RRF 后新增 DashScope Cross-Encoder 精排（`rerankService.js`，默认 `gte-rerank-v2`，失败回退 RRF）
 - Web 项目完整功能：药材查询、详情、知识图谱、AI 问答、方剂库、药材识别、知识测评、个人中心、管理后台、访问统计
 - 管理员 AI 助手：自然语言药材增删查改、草稿确认、审计、撤销、多媒体上传
 - 知识图谱 Neo4j + SQLite 兜底

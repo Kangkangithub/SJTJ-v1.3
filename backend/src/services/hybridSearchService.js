@@ -8,6 +8,7 @@
 
 const neo4jManager = require("../config/neo4j-simple");
 const embeddingService = require("./embeddingService");
+const rerankService = require("./rerankService");
 
 const LIMIT = 20;          // 每路检索返回条数
 const RRF_K = 60;          // RRF 平滑参数（业界常用 60）
@@ -203,6 +204,40 @@ class HybridSearchService {
   }
 
   // =============================================
+  // 精排候选药材的检索文本（轻量查询，供 Cross-Encoder 使用）
+  // =============================================
+  async loadHerbDocsForRerank(names) {
+    if (!names || names.length === 0) return [];
+    const session = neo4jManager.getSession();
+    try {
+      const cypher = [
+        "MATCH (h:Herb)",
+        "WHERE h.name IN $names",
+        "OPTIONAL MATCH (h)-[:BELONGS_TO_CATEGORY]->(c:Category)",
+        "OPTIONAL MATCH (h)-[:FROM_REGION]->(r:Region)",
+        "RETURN h.name AS name, h.pinyin AS pinyin, h.description AS description,",
+        "  h.efficacy AS efficacy, h.usage_dosage AS usage_dosage,",
+        "  c.name AS category, r.name AS region"
+      ].join("\n");
+      const result = await session.run(cypher, { names });
+      return result.records.map((record) => ({
+        name: record.get("name") || "",
+        pinyin: record.get("pinyin") || "",
+        description: record.get("description") || "",
+        efficacy: record.get("efficacy") || "",
+        usage_dosage: record.get("usage_dosage") || "",
+        category: record.get("category") || "",
+        region: record.get("region") || ""
+      })).filter((item) => item.name);
+    } catch (e) {
+      console.warn("[Hybrid] 精排候选文档加载失败:", e.message);
+      return [];
+    } finally {
+      await session.close();
+    }
+  }
+
+  // =============================================
   // 三路并行检索 + RRF 融合（对外主入口）
   // =============================================
   async hybridSearch(question, keywords = []) {
@@ -212,14 +247,49 @@ class HybridSearchService {
       this.searchGraph(question, keywords)
     ]);
 
-    const ranked = this.rrfFusion([bm25Results, vectorResults, graphResults]);
+    let ranked = this.rrfFusion([bm25Results, vectorResults, graphResults]);
+    const rerankMeta = { applied: false, fallback: false, reason: "not-run" };
+
+    if (ranked.length > 1 && rerankService.isEnabled()) {
+      const candidateLimit = Math.max(2, Number(process.env.RERANK_CANDIDATES || 30));
+      const candidateNames = ranked.slice(0, candidateLimit).map((item) => item.name);
+      const candidateDocs = await this.loadHerbDocsForRerank(candidateNames);
+      if (candidateDocs.length > 1) {
+        const result = await rerankService.rerank(question, candidateDocs, { maxCandidates: candidateLimit });
+        Object.assign(rerankMeta, {
+          applied: result.applied,
+          fallback: result.fallback,
+          reason: result.reason || "",
+          model: result.model || "",
+          latencyMs: result.latencyMs || 0,
+          candidateCount: candidateDocs.length,
+          error: result.error || ""
+        });
+        if (result.applied) {
+          const originalByName = new Map(ranked.map((item) => [item.name, item]));
+          const rerankedItems = result.items.map((item) => Object.assign(
+            {},
+            originalByName.get(item.name) || { name: item.name, rrfScore: 0, sources: [] },
+            { rerankScore: item.rerankScore }
+          ));
+          const seen = new Set(rerankedItems.map((item) => item.name));
+          ranked = rerankedItems.concat(ranked.filter((item) => !seen.has(item.name)));
+          console.log("[Hybrid] Cross-Encoder 精排完成: candidates=" + candidateDocs.length + ", latency=" + rerankMeta.latencyMs + "ms");
+        } else if (result.fallback) {
+          console.warn("[Hybrid] Cross-Encoder 精排失败，回退 RRF:", result.error || result.reason || "unknown");
+        }
+      } else {
+        Object.assign(rerankMeta, { fallback: true, reason: "no-candidate-docs" });
+      }
+    }
 
     return {
-      ranked,            // [{ name, rrfScore, sources }] 按融合分降序
-      bm25Results,       // 路1 结果
-      vectorResults,     // 路2 结果
-      graphResults,      // 路3 结果
-      vectorReady: embeddingService.isReady()
+      ranked,
+      bm25Results,
+      vectorResults,
+      graphResults,
+      vectorReady: embeddingService.isReady(),
+      rerank: rerankMeta
     };
   }
 }

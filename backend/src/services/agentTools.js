@@ -78,7 +78,7 @@ async function callDeepSeek(messages, temperature = 0.3, maxTokens = 800) {
 // =============================================
 const searchHerbsTool = {
   name: "search_herbs",
-  description: "检索与问题相关的药材，使用三路混合检索（BM25全文 + 向量语义 + 知识图谱）+ RRF 融合，并做 1-2 跳图遍历返回性味归经/功效/方剂/配伍等完整图谱上下文，返回排序后的药材名列表与图谱证据。可传 focus 把结果限定到某一味药材（识图后必须传）",
+  description: "检索与问题相关的药材，使用三路混合检索（BM25全文 + 向量语义 + 知识图谱）+ RRF 融合 + Cross-Encoder 精排，并做 1-2 跳图遍历返回性味归经/功效/方剂/配伍等完整图谱上下文，返回排序后的药材名列表与图谱证据。可传 focus 把结果限定到某一味药材（识图后必须传）",
   parameters: { question: "检索问题或关键词，如“补气药材有哪些”", focus: "可选：限定到某一味具体药材（如识图结果“人参”），只把这味药材作为参考药材" },
   async run(args) {
     const q = args.question || args.q || "";
