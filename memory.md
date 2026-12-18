@@ -1,194 +1,561 @@
 # 神农AI 项目记忆（Handoff Context）
 
-> 用途：供新的 Codex 智能体**无缝接管**本项目的开发 / 运维任务。
-> 生成时间：2026-10-21
+> 更新日期：2026-12-18
+> 用途：工作电脑停用后，在自己电脑继续开发时给新的 Codex 会话或自己阅读的交接文档。
+> 安全说明：本文不包含任何真实 API Key、数据库密码、签名密码或 Token，只记录配置键名和迁移方式。
 
 ---
 
 ## 1. 项目一句话
 
-**神农AI —— 中医药知识图谱与 Agentic RAG 智能问答系统**（面向医疗健康垂直领域的 AI 软件产品）。
+**神农AI** 是一个中医药知识图谱与 Agentic RAG 智能问答系统，包含 Web 版和可独立安装的 Android 本地版 APK。
 
 ---
 
-## 2. 项目位置与 Git
+## 2. 代码位置与 Git
 
-- **本地路径**：`D:\K5\Herb-v1.3`
-- **当前分支**：`main`（真正的"最新版"）
-- **两个远端仓库**：
-  - `origin` = `https://github.com/Kangkangithub/Shennong-AI.git`
-  - `sjtj`  = `https://github.com/Kangkangithub/SJTJ-v1.3.git`
-- **每次提交后推两个仓库**：
-  ```bash
-  git push origin main
-  git push sjtj main:sjk-latest
-  ```
-- 最新提交：`f69e141 feat: 登录页加入项目 logo`
+- 当前工作电脑路径：`D:\K5\Herb-v1.3`
+- 自己电脑 pull 后路径可以不同，代码和构建脚本都用相对路径，命令中注意替换目录。
+- 当前分支：`main`（最新开发分支）
+- 两个远端仓库：
 
-### ⚠️ 重要：分支坑
-- 本地还有一个 `sjk-latest` 分支，是**同学那版（没有 Agent、RepoWiki 版本）**，历史与 `main` 完全不相干。
-- **不要用本地 `sjk-latest`**，一律在 `main` 上工作。
-- `git push sjtj main:sjk-latest` 只更新**远程** sjtj 的 sjk-latest，**不会更新本地** sjk-latest 分支。
+```text
+origin  https://github.com/Kangkangithub/Shennong-AI.git
+sjtj    https://github.com/Kangkangithub/SJTJ-v1.3.git
+```
+
+- 每次提交后同步两个仓库：
+
+```powershell
+git push origin main
+git push sjtj main:sjk-latest
+```
+
+- 最新代码提交：
+  - `813e3e5 docs(mobile): 新增项目转 APK 实现说明与技术栈`
+  - `af569e3 feat(mobile): 新增 Android 本地版 APK 与 SQLite WASM 运行支持`
+  - `f090e94 feat(theme): 全局暗色模式 + 顶部液态玻璃主题切换按钮`
+
+### 分支注意
+
+- 本地还有一个 `sjk-latest` 分支，是旧同学版本，历史与 `main` 不相干，**不要在它上面开发**。
+- `git push sjtj main:sjk-latest` 只更新 sjtj 远端的 `sjk-latest`，不要切换本地 `sjk-latest` 分支。
+- 远端 `sjtj/sjk-latest` 已与最新 `main` 同步到 `813e3e5`。
 
 ---
 
-## 3. 技术栈
+## 3. 当前技术栈
 
 | 层 | 技术 |
-| --- | --- |
-| 前端 | HTML / CSS / JS（类 SPA，`herb-pages.js` 统一渲染）+ D3.js + ECharts |
-| 后端 | Node.js + Express（入口 `backend/src/app-simple.js`，端口 3001） |
-| 图数据库 | Neo4j AuraDB（**远程云数据库**，不本地部署） |
-| 关系库 | SQLite（`backend/data/herb-knowledge.db`，本地文件） |
-| AI 编排 | LangChain.js + 自研 ReAct Agent |
-| 大模型 | DeepSeek（`deepseek-chat`） |
+|---|---|
+| 前端 | HTML / CSS / 原生 JavaScript，类 SPA（`herb-pages.js` 统一渲染）+ ECharts + D3 |
+| 后端 | Node.js + Express，入口 `backend/src/app-simple.js`，端口 3001 |
+| 图数据库 | Neo4j AuraDB（远程云数据库，不本地部署） |
+| 关系数据库 | SQLite：Web 用原生 `sqlite3`，APK 用 `sql.js` WASM |
+| AI 编排 | 自研轻量 ReAct/JSON Agent 循环，无 LangChain 运行时依赖 |
+| 大模型 | DeepSeek（OpenAI 兼容 `/chat/completions`） |
 | 向量检索 | 阿里云百炼 `text-embedding-v3`（1024 维） |
 | 多模态识别 | 阿里云百炼 `qwen3.5-omni-plus` |
-| 部署 | 已有一键启动脚本，正在做 Docker（见 §8） |
+| Android 外壳 | Capacitor 9.2 + Capacitor-NodeJS 1.0.0-beta.10（nodejs-mobile，Node 18） |
+| Android 构建 | Gradle 9.8、Android Gradle Plugin、JDK 21、Android SDK 37 |
+| APK 最低版本 / ABI | minSdk 26，仅 `arm64-v8a` |
 
 ---
 
-## 4. AI 核心架构（Agentic RAG）
+## 4. 当前整体架构
 
-**默认永远走 Agent，经典 RAG 仅后端兜底**：
+### Web 版
 
+```text
+浏览器 frontend
+  → Express 后端（3001）
+  → 本地 SQLite（列表/搜索/详情/用户/对话）
+  → 远程 Neo4j AuraDB（图谱）
+  → DeepSeek / DashScope（AI 问答、识别、向量）
 ```
-用户提问 → POST /api/ai-engine/agent
-  → agentService.js（ReAct 循环，MAX_ITERATIONS=8）
-      Thought → Action → 执行工具 → Observation → 迭代 → Final Answer
-  → 若 Agent 未产出答案 → 回退 ragServiceV2.answer()（经典 RAG，mode="agent-fallback"）
-  → 返回 { answer, mode, steps, sources, formulas, media }
-  → 前端 qa.js 渲染：可折叠思维链 + 参考药材 chip + 方剂 + 图片/视频
+
+### Android APK 版
+
+```text
+Capacitor WebView
+  → http://127.0.0.1:3001/index.html
+  → 本地 Capacitor-NodeJS 运行 Express
+  → 手机本地 SQLite（sql.js WASM）
+  → 远程 Neo4j / DeepSeek / DashScope
 ```
 
-### 5 个工具（`agentTools.js`）
-| 工具 | 作用 | 底层 |
-| --- | --- | --- |
-| `search_herbs` | 三路混合检索 + 1-2 跳图遍历，返回完整图谱上下文 | hybridSearchService + ragServiceV2 |
-| `search_formulas` | 方剂检索 | ragServiceV2.searchFormulas |
-| `enrich_herb` | 单味药 LLM 知识增强（主治/用法/禁忌/药理/临床） | DeepSeek |
-| `herb_media` | 返回药材图片/视频 | 查 uploads/herbs、uploads/videos |
-| `check_compatibility` | 十八反十九畏配伍检测 | compatibility_rules.json |
+启动流程：
 
-### 三路混合检索 + RRF
-- BM25（Neo4j cjk 全文索引，字段加权 name^3 > pinyin^2 > 功效/描述）
-- 向量语义（text-embedding-v3）
-- 知识图谱（Cypher CONTAINS）
-- 三路结果用 **RRF（倒数排名融合）** 重排。
+1. Android 启动 `MainActivity`
+2. Capacitor-NodeJS 首次安装/升级时复制 `assets/public/nodejs` 到应用私有目录
+3. `mobile/nodejs-runtime/server.js` 启动 Express，监听 `127.0.0.1:3001`
+4. `server.js` 将内置种子库复制到应用私有数据目录（仅首次）
+5. 启动页轮询 `/health`
+6. 健康检查通过后 WebView 跳转 `http://127.0.0.1:3001/index.html`
 
----
+### 本地开发启动
 
-## 5. 关键文件
+```powershell
+cd D:\K5\Herb-v1.3
+node start.js
+```
 
-**后端**
-- `backend/src/app-simple.js` — 启动入口（直接 `node src/app-simple.js` 运行）
-- `backend/src/routes/ai-engine.js` — `/agent`、`/rag`、`/compatibility`、`/herb-enrich`、`/herb-detail`
-- `backend/src/routes/conversations.js` — 历史对话（messages 表含 sources/mode/formulas/media/steps）
-- `backend/src/services/agentService.js` — Agent 编排（ReAct）
-- `backend/src/services/agentTools.js` — 工具集（5 个）
-- `backend/src/services/hybridSearchService.js` — 三路混合检索 + RRF
-- `backend/src/services/ragServiceV2.js` — 经典 RAG（兜底）
-- `backend/src/services/embeddingService.js` — 向量检索
-- `backend/src/config/neo4j-simple.js` — Neo4j 单例
-- `backend/src/config/database-simple.js` — SQLite + 自动迁移
+或：
 
-**前端**
-- `frontend/js/qa.js` — 问答页逻辑（doSend/askAgent/buildAgentStepsHtml/formatMedia）
-- `frontend/js/herb-pages.js` — 类 SPA 核心渲染器
-- `frontend/qa.html` — AI 问答页
-- `frontend/login-glass.html` + `css/login-glass.css` — 液态玻璃登录页（新）
-- `frontend/img/logo-mark.png` / `logo-mark-64.png` — 项目 logo
-
-**文档**
-- `docs/AI_ASSISTANT_AGENT_GUIDE.md` — AI 助手全解析教学
-- `README.md` — 项目总览（已更名 Agentic RAG）
+```powershell
+cd D:\K5\Herb-v1.3\backend
+npm install
+npm run dev
+```
 
 ---
 
-## 6. 环境变量（`backend/.env`）
+## 5. AI 与知识图谱实现
 
-密钥**只在 .env，绝不硬编码、绝不进镜像/进 git**。当前 .env 的键：
-`NEO4J_URI`、`NEO4J_USERNAME`、`NEO4J_PASSWORD`、`DEEPSEEK_API_KEY`、`DASHSCOPE_API_KEY`、`VISION_MODEL`、`EMBEDDING_MODEL`、`PORT`、`NODE_ENV`、`SQLITE_PATH`。
+### 5.1 Agentic RAG
 
-- `SQLITE_PATH=data/herb-knowledge.db`（**相对 backend/ 解析**，见 §7 坑）
+默认问答接口：`POST /api/ai-engine/agent`
+
+```text
+用户提问
+  → agentService.js（MAX_ITERATIONS = 8）
+  → 自研 ReAct/JSON 工具循环
+  → 调用工具 → 记录 Observation → 迭代
+  → 失败时回退 ragServiceV2.answer()
+  → 返回 answer / mode / steps / sources / formulas / media
+```
+
+主要工具：
+
+- `search_herbs`：三路混合检索 + 1~2 跳图遍历
+- `search_formulas`：方剂检索
+- `enrich_herb`：单味药知识增强
+- `herb_media`：查询药材图片/视频
+- `check_compatibility`：十八反十九畏配伍检测
+
+三路混合检索 + RRF：
+
+- BM25（Neo4j 全文索引）
+- 向量语义检索
+- 知识图谱 Cypher 检索
+
+### 5.2 管理员 AI 助手
+
+- `adminAgentService.js`，`MAX_ITERATIONS = 10`
+- 支持自然语言查询、新增、编辑、删除药材
+- 写入流程：草稿确认 → 管理员确认 → 写 Neo4j + 同步 SQLite
+- 带审计日志、撤销、待确认操作
+- 支持从管理助手上传图片/视频素材
+
+### 5.3 为什么没有 LangChain
+
+APK 兼容改造中移除了 `@langchain/*`、`langchain`、`better-sqlite3`，原因：
+
+- 项目真正用到的 LangChain 部分只有 `ChatOpenAI`
+- Agent 工具循环和 RAG 管道本身是自研的
+- LangChain 依赖树大，会显著增加 APK 体积
+- nodejs-mobile Node 18 对部分依赖兼容风险更高
+
+替代方案：
+
+- 新增 `backend/src/services/deepseekClient.js`
+- 使用 axios 直接请求 DeepSeek `/chat/completions`
+- 保持 `.invoke(messages) → { content }` 接口
+- `agentService.js`、`adminAgentService.js`、`ragServiceV2.js` 已切换
+
+说明：
+
+- `GraphCypherQAChain` 原本就已经被跳过，避免重复创建 Neo4j driver
+- 当前采用“手动固定 Cypher + 实体/关键词检索 + LLM 总结”的可控 GraphRAG 模式
+- 这是面向手机端稳定性、延迟和安全的主动取舍，不是功能缺失
+
+### 5.4 知识图谱兜底
+
+- 启动时预热完整图谱缓存
+- Neo4j 图谱构建超时设为 25 秒
+- Neo4j 失败或超时后，自动用本地 SQLite 构建图谱数据
+- 前端图谱接口超时 60 秒，地区分布接口超时 30 秒
+- SQLite 兜底实测约 0.08 秒，可生成约 512 节点 / 2625 关系
 
 ---
 
-## 7. 数据
+## 6. Android APK 本地版
 
-- **Neo4j AuraDB**：远程，275 味药材、8 类节点、7 类关系。无需本地部署。
-- **SQLite**：`backend/data/herb-knowledge.db`（用户/认证/对话历史/向量缓存）。**最近未提交 git**（运行时改动，按需决定是否提交）。
-- **uploads**：`backend/uploads/`（药材图片 41 张 + 视频 1 个），已被 .gitignore 忽略（体积大）。
+### 6.1 关键目录
+
+| 路径 | 用途 |
+|---|---|
+| `mobile/` | APK 工程全部源码和脚本 |
+| `mobile/capacitor.config.json` | Capacitor 配置、`allowNavigation` |
+| `mobile/www/index.html` | APK 启动页和 `/health` 轮询 |
+| `mobile/nodejs-runtime/server.js` | 本地 Node 服务入口 |
+| `mobile/scripts/prepare-nodejs.mjs` | 组装 `www/nodejs` 资源 |
+| `mobile/scripts/patch-nodejs-plugin.mjs` | 修补 Capacitor-NodeJS 插件 |
+| `mobile/android/` | Android 原生壳工程 |
+| `mobile/signing/` | 本地签名文件，**不进入 git** |
+| `mobile/dist/` | 生成的 APK 输出目录，**不进入 git** |
+| `pics/Alogo.png` | 应用图标源图 |
+
+### 6.2 关键实现点
+
+- `SQLITE_ENGINE=wasm` 强制 APK 使用 `sql.js`
+- `DATADIR` 作为持久化数据目录，App 升级保留本地数据库
+- `backend/.env` 在打包时复制为 `backend/env.mobile`：
+  - Android AAPT 会忽略以 `.` 开头的文件
+  - `.env` 本身不会进入 APK
+  - `env.mobile` 只在打包目录中存在，已被 `.gitignore` 忽略
+- `capacitor.config.json` 必须配置：
+
+```json
+"allowNavigation": ["127.0.0.1", "localhost"]
+```
+
+- `MainActivity.java` 自定义 `WebChromeClient`，为 `127.0.0.1:3001` 授权相机权限
+- 插件修补：只在首次安装或 App 更新时复制 nodejs 工程，避免每次启动重复复制约 200MB
+
+### 6.3 当前 APK 版本与签名
+
+- 版本：`1.0.3`，versionCode `4`
+- 架构：仅 `arm64-v8a`
+- 大小：约 217MB
+- 分发文件：`mobile/dist/shennong-ai-arm64-release.apk`（已忽略，不进 git）
+- 签名证书：
+
+```text
+CN=Junkang Shen
+O=Shengnong-AI
+OU=Zijin College
+L=Nanjing
+ST=Jiangsu
+C=CN
+```
+
+- 签名文件：`mobile/signing/shennong-release.p12`
+- 配置：`mobile/signing/keystore.properties`
+- 密码文件：`mobile/signing/keystore.pass`
+- 以上签名文件和密码**都没有提交 git**，需要自己离线备份
+
+### 6.4 APK 已知限制
+
+- APK 内包含 `env.mobile`，可被解压查看，只适合个人使用，不要公开分发
+- 远程 Neo4j / DeepSeek / DashScope 需要联网
+- 无网时本地 SQLite 列表可用，知识图谱会走本地 SQLite 兜底
+- 仅支持 arm64-v8a
+- Font Awesome 和 marked 依赖 CDN，网络异常时图标和 Markdown 渲染会降级
+- Android WebView 上液态玻璃 SVG 折射通常退化为普通毛玻璃，但功能正常
 
 ---
 
-## 8. 当前进行中 / 下一步（重点）
+## 7. 数据与换电脑迁移清单（重要）
 
-### 刚完成（未提交 git）
-生成了 Docker 相关文件（放在项目根目录，**尚未 git add/commit**）：
-- `Dockerfile`（多阶段构建，node:20-alpine，`npm ci --omit=dev`）
-- `.dockerignore`
-- `docker-compose.yml`（app 服务 + 两个命名卷 + 健康检查）
+### 7.1 哪些文件在 git，哪些不在 git
 
-### 下一步：Docker 部署学习（运维实习准备）
-计划 P0→P5：
-1. P0 本地 Docker 基础
-2. P1 用 Dockerfile 本地跑通单容器（**当前正做**）
-3. P2 docker-compose 编排
-4. P3 部署到 Linux VPS
-5. P4 域名 + HTTPS + 反向代理（Caddy 或 Nginx+certbot）
-6. P5 运维加固（日志/备份/监控）
+| 内容 | 是否在 git | 迁移方式 |
+|---|---|---|
+| 项目源码、前端、`mobile/`、普通文档 | 是 | `git pull` |
+| `backend/.env` | 否（被 .gitignore 忽略） | U 盘/私有加密文件手动复制，或在新电脑重新创建 |
+| `backend/uploads/` | 否（被 .gitignore 忽略） | U 盘/私有云手动复制 |
+| `mobile/signing/` | 否（被 .gitignore 忽略） | U 盘/私有加密压缩包复制，必须安全保存 |
+| `mobile/dist/` APK 文件 | 否 | 可以在新电脑重新构建，也可以单独复制 |
+| `backend/data/herb-knowledge.db` | 是（但运行时会变化） | `git pull` 获取提交版；如果本地有重要数据变更需单独备份 |
+| `mobile/node_modules`、`mobile/www/nodejs` | 否 | 新电脑重新 `npm install` 和 `npm run prepare:node` 生成 |
+| `mobile/android/local.properties` | 否 | 新电脑设置 `ANDROID_HOME` 或 Android Studio 自动生成 |
 
-### Docker 关键点
-- 容器内 SQLite 解析到 `/app/backend/data`（卷挂载 `shennong-data`）
-- uploads 解析到 `/app/backend/uploads`（卷挂载 `shennong-uploads`）
-- `.env` 用 `--env-file` / `env_file` 注入，不打进镜像
-- 摄像头必须 HTTPS（生产）
+### 7.2 `backend/.env` 怎么迁移
+
+**不要通过 git、公开聊天、公开网盘发送 `.env`。**
+
+推荐方式：
+
+1. 在当前电脑把 `D:\K5\Herb-v1.3\backend\.env` 复制到 U 盘或私有加密压缩包
+2. 在自己电脑放到项目相同位置：
+
+```text
+<新项目目录>\backend\.env
+```
+
+3. 确认 `.env` 包含的键（只列键名，不要发值）：
+
+```text
+NEO4J_URI
+NEO4J_USERNAME
+NEO4J_PASSWORD
+DEEPSEEK_API_KEY
+DASHSCOPE_API_KEY
+VISION_MODEL
+EMBEDDING_MODEL
+PORT
+NODE_ENV
+SQLITE_PATH
+```
+
+说明：
+
+- Web 项目读取 `backend/.env`
+- APK 打包时由 `mobile/scripts/prepare-nodejs.mjs` 读取 `backend/.env` 并生成 `backend/env.mobile`
+- 换电脑后不需要手动复制 `mobile/www/nodejs/backend/env.mobile`，重新构建 APK 时会自动生成
+
+### 7.3 `backend/uploads` 怎么迁移
+
+`backend/uploads` 目前包含：
+
+- `herbs/`：约 41 张药材图片
+- `videos/`：2 个视频
+- 整个目录约 153.8MB（其中包含一些临时上传目录）
+
+**不要走 git，也不要放进公开仓库。** 直接通过 U 盘、局域网或私有云盘把整个文件夹复制到新电脑：
+
+```text
+D:\K5\Herb-v1.3\backend\uploads
+  → <新电脑项目目录>\backend\uploads
+```
+
+迁移步骤：
+
+1. 先 `git pull` 获取最新代码
+2. 把旧电脑最新的 `backend/uploads` 覆盖到新电脑相同目录
+3. 如果只需要素材，不要复制 `tmp-admin-agent`、`_media_backups`
+4. 重新构建 APK 时会自动把 `backend/uploads` 打进 `mobile/www/nodejs`
+
+### 7.4 `mobile/signing` 怎么迁移
+
+如果自己电脑还要继续打包 release APK，必须安全复制：
+
+```text
+mobile/signing/shennong-release.p12
+mobile/signing/keystore.properties
+mobile/signing/keystore.pass
+```
+
+它们不在 git 中。复制到新电脑相同路径：
+
+```text
+<新项目目录>\mobile\signing\
+```
+
+注意：
+
+- 没有这几个文件，新电脑无法生成与手机上已安装版本同签名的更新包
+- 如果丢失签名文件，新构建就算同名 App 也无法覆盖安装，只能卸载重装
+- 不要把这些文件发给别人
+
+### 7.5 `backend/data/herb-knowledge.db` 要不要复制
+
+- 仓库中已经跟踪了 `backend/data/herb-knowledge.db`
+- 当前工作电脑上该文件有少量运行时修改（主要是开发服务器产生的 `traffic_events` 流量记录）
+- 如果新电脑只是继续开发代码，直接 `git pull` 即可，不需要复制当前运行态的 DB
+- 如果你在旧电脑上通过管理员后台改过重要药材数据，并且确认还没有同步进仓库，可以另外备份该 `.db` 文件
+- 手机 APK 内的 SQLite 是手机应用私有目录中的独立副本，不会自动回写电脑的 `backend/data/herb-knowledge.db`
+- 管理员在手机上新增/编辑药材会同步写远程 Neo4j，但不会自动反向同步所有设备的本地 SQLite
+
+### 7.6 自己电脑上的推荐恢复流程
+
+1. 克隆/拉取项目：
+
+```powershell
+git clone https://github.com/Kangkangithub/Shennong-AI.git
+cd Shennong-AI
+git checkout main
+```
+
+2. 复制 `backend/.env`（U 盘/私有加密文件）
+
+3. 复制 `backend/uploads/`（U 盘/私有云）
+
+4. 如果需要继续打 APK，复制 `mobile/signing/`（U 盘/私有加密文件）
+
+5. 安装后端依赖：
+
+```powershell
+cd backend
+npm install
+```
+
+6. 测试 Web 后端：
+
+```powershell
+npm start
+```
+
+打开 `http://127.0.0.1:3001/index.html`，检查药材列表、登录、AI 问答、知识图谱。
+
+7. 安装移动端依赖并构建 APK（需要 JDK 21 + Android SDK）：
+
+```powershell
+cd ..\mobile
+npm install
+npm run prepare:node
+npx cap sync android
+cd android
+$env:ANDROID_HOME="你的Android SDK路径"
+$env:ANDROID_SDK_ROOT="你的Android SDK路径"
+$env:JAVA_HOME="你的JDK 21路径"
+.\gradlew.bat assembleRelease --no-daemon
+```
+
+8. 产物位置：
+
+```text
+mobile/android/app/build/outputs/apk/release/app-release.apk
+```
+
+9. 验证签名：
+
+```powershell
+apksigner verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk
+```
+
+应看到证书 DN：
+
+```text
+CN=Junkang Shen, O=Shengnong-AI, OU=Zijin College, L=Nanjing, ST=Jiangsu, C=CN
+```
 
 ---
 
-## 9. 用户偏好 / 约定
+## 8. 已知坑和注意事项
 
-- **代码注释用中文**（评委可能看核心代码）。
-- **密钥只放 .env**，严禁硬编码、严禁打印真实 key（用 `<REDACTED>` / `YOUR_xxx_HERE` 占位）。
-- **每次改动后推两个仓库**（origin main + sjtj sjk-latest），除非用户明确说"先不上传"。
-- **不上传**：`outputs/`、`.workbudy/`、`backend/uploads/`（已在 .gitignore）、`node_modules`。
-- `backend/data/herb-knowledge.db` 是运行时二进制，按需决定是否提交（最近几次都未提交）。
-- 回答要简洁、能直接用，不要过度解释。
+1. **端口 3001 占用**
+   - 开发服务器或旧进程占用 3001 时，Git 操作可能因为 SQLite 文件锁住而失败
+   - 先查进程：
+
+```powershell
+netstat -ano | Select-String ":3001"
+```
+
+   - 不要把开发服务器开着时强行覆盖 `backend/data/herb-knowledge.db`
+
+2. **本地 `sjk-latest` 分支不要用**
+   - 它是旧同学版本
+   - 只使用 `main`，推 sjtj 时用 `git push sjtj main:sjk-latest`
+
+3. **Android AAPT 不打包 `.env`**
+   - 所以移动端配置使用 `backend/env.mobile`
+   - 不要手动把 `env.mobile` 提交 git
+
+4. **Capacitor WebView 本地回环**
+   - `allowNavigation` 必须包含 `127.0.0.1` 和 `localhost`
+   - 否则启动页会跳到系统浏览器而不是留在 App 内
+
+5. **APK 签名不能混用**
+   - debug 包和当前 release 包签名不同，不能互相覆盖安装
+   - 更换签名必须卸载旧版（会清空应用私有 SQLite 数据）
+
+6. **Node 版本差异**
+   - Web 开发机用 Node 24 亦可
+   - APK 内是 nodejs-mobile 的 Node 18
+   - 不要引入依赖原生编译、Node 新版本 API 或大型 LangChain 依赖
+
+7. **Windows PowerShell 操作提醒**
+   - 写中文 Markdown/脚本时注意编码，使用 UTF-8
+   - 不要把真实 key、密码、Token 写进命令、日志或文档
+   - 不要通过 bash 执行 PowerShell cmdlet
+
+8. **前端 CDN**
+   - Font Awesome、marked 使用 CDN
+   - 离线/CDN 不可达时图标或 Markdown 渲染会降级，但本地业务功能仍可用
+
+9. **手机本地数据**
+   - 手机上卸载 App 会清空本地 SQLite
+   - 覆盖安装升级会保留本地数据
+   - 不同设备之间的 SQLite 不自动同步
+   - 远程 Neo4j 的数据与手机本地 SQLite 是两套存储；管理员写操作会尽量双写，但普通手机页面列表读的是本地 SQLite
 
 ---
 
-## 10. 已知坑 / 注意事项
+## 9. 用户偏好与协作约定
 
-1. **本地 sjk-latest 是旧同学版**，别用；用 `main`。
-2. **SQLite 路径**：`SQLITE_PATH=data/herb-knowledge.db` 是相对 `backend/` 解析（代码里 `path.join(__dirname,'../..',SQLITE_PATH)`）。
-3. **端口 3001 占用**：旧进程会锁住 SQLite 导致 git checkout 失败；用 `kill-3001.bat` 或 `taskkill /PID <pid> /F`（先 `netstat -ano | findstr :3001` 查 PID）。
-4. **摄像头**：`getUserMedia` 在非 HTTPS 下被浏览器禁用，部署到公网必须 HTTPS。
-5. **Windows PowerShell 写文件坑**：内嵌中文/引号时，用单引号 here-string `@'...'@` + `[System.IO.File]::WriteAllText(..., (New-Object System.Text.UTF8Encoding($false)))`，避免 `python -c`/`node -e` 的转义问题。
-6. **文件名中文**：git 会显示成八进制转义，属正常显示，不影响提交。
-7. **同学/多版本协作**：项目历史上存在多仓库多分支（sjtj 下有 shx/shx-frontend/sjk/MedicGraph 等同学分支），当前以 `main` 为准。
+- 回答简洁、直接、可操作，不要过度解释
+- 代码注释优先中文
+- 不泄露、不打印真实密钥；文档和示例只用占位符
+- 每次修改完成后默认推送两个仓库：
+  - `origin main`
+  - `sjtj main:sjk-latest`
+- 不提交到 git 的内容：
+  - `backend/.env`
+  - `backend/uploads/`
+  - `mobile/signing/`
+  - `mobile/dist/`
+  - `mobile/www/nodejs/`
+  - `mobile/node_modules/`
+  - Android 构建产物和 `local.properties`
+- 涉及 APK 改动时，改完要重新构建并验证 APK 可安装
+- 不要在用户未确认时擅自改变 APK 签名，因为会要求卸载重装并丢失手机本地数据
+- 液态玻璃效果在 Android WebView 上不完整属于已知现象，用户已接受“功能正常即可”
 
 ---
 
-## 11. 常用命令
+## 10. 当前状态与待办
 
-```bash
-# 本地启动（一键）
-node start.js          # 或双击 start.bat / 运行 start.sh
+### 已完成
 
-# 或手动启动后端
-cd backend && npm run dev
+- Web 项目完整功能：药材查询、详情、知识图谱、AI 问答、方剂库、药材识别、知识测评、个人中心、管理后台、访问统计
+- 管理员 AI 助手：自然语言药材增删查改、草稿确认、审计、撤销、多媒体上传
+- 知识图谱 Neo4j + SQLite 兜底
+- Android 本地版 APK：
+  - Capacitor + Capacitor-NodeJS
+  - 本地 Express + SQLite WASM
+  - 相机权限桥接
+  - 应用图标
+  - release 签名证书 `Junkang Shen`
+  - 版本 `1.0.3`（versionCode 4）
+- 文档：
+  - `docs/项目转APK实现说明.md`
+  - `memory.md`（本文件）
 
-# 停止后端（占用 3001）
-kill-3001.bat          # Windows
+### 待注意 / 可选优化
+
+- 当前工作电脑 `git status` 中 `backend/data/herb-knowledge.db` 有少量运行时变更（主要是流量记录），提交前检查是否需要保留
+- `ragServiceV2.js` 里还残留部分 “LangChain.js / GraphCypherQAChain” 注释，代码已不使用 LangChain；如需要可清理注释，避免答辩时误解
+- 当前 APK 只支持 `arm64-v8a`；如果目标手机是 32 位设备，需要重新加入 `armeabi-v7a` 架构
+- 如果需要在手机上保留/导出本地 SQLite，后续可以增加“数据导出/导入”功能
+- 可以考虑补一份“为什么自研 Agent 循环、为什么不用 GraphCypherQAChain”的设计说明，放进 docs，方便答辩和面试
+
+---
+
+## 11. 常用命令速查
+
+```powershell
+# 查看状态
+git status --short
 
 # 提交并推两个仓库
 git add <files>
-git commit -m "..."
+git commit -m "说明"
 git push origin main
 git push sjtj main:sjk-latest
 
-# Docker（进行中）
-docker build -t shennong-ai .
-docker compose up -d
+# 启动 Web 开发
+cd D:\K5\Herb-v1.3\backend
+npm install
+npm run dev
+
+# 构建 APK
+cd D:\K5\Herb-v1.3\mobile
+npm install
+npm run prepare:node
+npx cap sync android
+cd android
+$env:ANDROID_HOME="D:\Android\Sdk"
+$env:ANDROID_SDK_ROOT="D:\Android\Sdk"
+$env:JAVA_HOME="D:\Java\jdk21\jdk-21.0.13.1+2"
+.\gradlew.bat assembleRelease --no-daemon
+
+# 验证 APK 签名
+apksigner verify --print-certs mobile\android\app\build\outputs\apk\release\app-release.apk
 ```
+
+---
+
+## 12. 给下一位 Codex / 自己的接手提示
+
+1. 先读本文件 + `README.md` + `docs/项目转APK实现说明.md`
+2. 在任何修改前先看 `git status`，不要把运行态的 `herb-knowledge.db` 流量记录误提交
+3. 不打印 `.env`、`env.mobile`、`keystore.properties`、`keystore.pass` 的内容
+4. 修改 APK 后必须重新构建并验证：
+   - `/health`
+   - `/api/herbs`
+   - `/api/ai-engine/rag` / `/api/ai-engine/agent`
+   - `/api/knowledge/graph-data`
+   - 相机、文件选择、知识图谱 SQLite 兜底
+5. 提交后同步 `origin/main` 和 `sjtj/sjk-latest`
