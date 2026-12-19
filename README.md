@@ -133,7 +133,22 @@ flowchart LR
 | 向量语义 | DashScope `text-embedding-v3`（1024 维） | 余弦相似度匹配「证型 ↔ 功效」 |
 | 知识图谱 | Cypher `CONTAINS` | 节点属性字面匹配 |
 
-三路结果经 **RRF（倒数排名融合）** `score = Σ 1/(k + rank)` 重排后进入图遍历与知识增强；Agent 模式复用同一套检索，保证回答可溯源。
+三路结果经 **RRF（倒数排名融合）** `score = Σ 1/(k + rank)` 重排，再进入 **Cross-Encoder 精排**；精排后的结果进入图遍历与知识增强，Agent 模式复用同一套检索，保证回答可溯源。
+
+### Cross-Encoder 精排
+
+在三路混合检索与 RRF 融合后，系统对候选药材执行云端 **Cross-Encoder 精排**，由 DashScope `gte-rerank-v2` 对「用户问题 + 候选药材文本」联合打分并重排；该模型复用现有 `DASHSCOPE_API_KEY`，无需额外密钥。
+
+| 阶段 | 实现 | 说明 |
+| --- | --- | --- |
+| 候选输入 | RRF Top 30 | 从三路融合结果中提取精排候选，可用 `RERANK_CANDIDATES` 调整 |
+| 精排打分 | DashScope `gte-rerank-v2` | 按 `rerankScore` 重排，可用 `RERANK_MODEL` 覆盖模型 |
+| 容错降级 | 回退 RRF 顺序 | 精排超时、异常或关闭时不影响检索可用性 |
+
+```text
+三路混合检索 → RRF 融合（Top 30）→ Cross-Encoder 精排（gte-rerank-v2）
+→ RAG 取 Top 20 / Agent 工具取 Top 10
+```
 
 ### 图片识药流程
 
