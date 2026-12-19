@@ -6,7 +6,11 @@
 
 **中医药知识图谱 · Agentic RAG 智能问答系统**
 
-药材查询、知识图谱、拍照识药、方剂推荐与可溯源的 AI 问答，一个项目全部搞定。
+**双端 Agent 架构 × ReAct 多步编排 × 13 个可调用工具**<br>
+**Neo4j AuraDB 知识图谱 · 三路混合检索 × RRF × Cross-Encoder 精排**<br>
+**多模态识药 · 方剂推荐与配伍检测 · 可溯源 AI 问答**
+
+从药材查询、知识图谱到拍照识药与智能问答，一套系统贯通中医药知识服务全链路。
 
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-4.x-000000?style=flat-square&logo=express&logoColor=white)
